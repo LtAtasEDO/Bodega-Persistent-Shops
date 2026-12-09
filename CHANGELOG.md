@@ -10,6 +10,7 @@
 - Added drag-and-drop support for RollTables and Item Compendium Packs on source fields in **Options** and **Edit Bodega**.
 - Hardened CPR 0.93.0 purchase delivery and rollback by stripping stale `cprInstallTree` flags, passing `{ createInstalled: false, CPRsplitStack: true }`, and rolling back only newly created embedded Item IDs.
 - Updated optional Monk's Active Tile Triggers compatibility (verified `13.06`) and removed `maximum` caps on optional recommendations.
+- Updated flex-safe `autosizeDialog:` Stopped `autosizeDialog` from forcing `overflowY = "visible"` or fighting `.window-content`'s height inside `DialogV2`, and changed `#${bodyId} .wrap` in `makeAdminCSS` from `overflow: hidden` to `overflow-x: hidden; overflow-y: visible`.
 - Added recommended Simple Calendar Reborn 2.5.4 for Foundry v13 support while preserving Simple Calendar 2.4.18 for Foundry v12 support in array format.
 - Added recommended Simple Calendar Reborn/Simple Best Practices to `README.md`
 
