@@ -34,6 +34,14 @@
           "verified": "2.4.18"
         }
       },
+       {
+        "id": "foundryvtt-simple-calendar-reborn",
+        "type": "module",
+        "compatibility": {
+          "minimum": "2.5.4",
+          "verified": "2.5.4"
+        }
+      },
       {
         "id": "monks-active-tiles",
         "type": "module",
