@@ -8,12 +8,24 @@ This module was initially assisted by AI to converts the Bodega™ Manager v2.0.
 
 ## Compatibility and recommended modules
 
-- **Foundry VTT:** minimum **v12**, verified **v12.343**, maximum **v12**.
-- **Cyberpunk RED system:** minimum **v0.92.1**, verified **v0.92.4**.
-- **Recommended: Simple Calendar v2.4.17–v2.4.18** for in-world customer traffic and scheduled daily restocking; verified with **v2.4.18** (minimum **2.4.17**, maximum **2.4.18**).
-- **Recommended: Monk's Active Tile Triggers v12.01–v12.02** for click-to-open Bodega Tiles; verified with **v12.02** (minimum **12.01**, maximum **12.02**).
+Foundry VTT **12-13** (verified **13.351**); Cyberpunk RED **0.92.1-0.93.0** (verified **0.93.0**).
+
+| Recommended module | Minimum | Verified | Maximum |
+| --- | --- | --- | --- |
+| Simple Calendar | 2.4.17 | 2.4.18 | 2.4.18 |
+| Simple Calendar Reborn | 2.5.4 | 2.5.4 | N/A |
+| Monk's Active Tile Triggers | 12.01 | 13.06 | 13.06 |
+
+- **Recommended: Simple Calendar/Simple Calendar Reborn** for in-world customer traffic and scheduled daily restocking.
+- **Recommended: Monk's Active Tile Triggers** for click-to-open Bodega Tiles.
 
 Both modules remain optional recommendations in `module.json`. Bodega does not require them to open shops through its manager, vendor Tokens, or direct API; Simple Calendar enables automatic calendar-driven traffic/restocking.
+
+## Simple Calendar Reborn and Simple Calendar Best Practices
+
+It is reccomended if using Foundry v12 then use Simple Calendar 2.4.17 - 2.4.18. If using Foundry v13, disable Simple Calendar and enable Simple Calendar Reborn 2.5.4. If both Simple Calendar 2.4.18 and Simple Calendar Reborn 2.5.4 are active at the same time. The legacy 2.4.18 module may/will (depending on module setup) throwing all of the `e.find is not a function (getSceneControlButtons)` and `cannot read properties of undefined (reading 'find') (createJournalDirectory)` crashes—and because both write to `window.SimpleCalendar`, leaving the old one enabled can overwrite Reborn's API.
+
+If both modules are required to be activated. Verify upon loading by pressing F12 Console and confirm there are no `[Detected 1 package: foundrvtt-simple-calendar(2.4.18)]` errors and that Simple Calendar Reborn's main window opens normally. 
 
 ## Install
 
@@ -169,7 +181,7 @@ game.bodega.openShop("your-shop-id")
 - Scoped dialog CSS is retained through Foundry's close animation, preventing the vendor portrait from flashing at its natural image size after Close.
 - Buybacks are serialized per shop and ledger debits refuse to cross below 0 eb.
 
-### v2.2.1 macro icon
+### v2.2.1 Macro icon
 The module packages `assets/bodega.webp` and uses it for the `Bodega™ — Open Bound Tile` helper macro. Running **Create / Update Tile Helper** will also replace the old helper icon with the packaged Bodega WEBP.
 
 
@@ -223,7 +235,6 @@ await game.bodega.processDynamicInventory();
 
 Simple Calendar is recommended for automatic timing; the editor's manual test buttons still work without it.
 
-
 ## v2.3.1 UI / source cleanup
 
 - Static Bodega Compendium and RollTable overrides now accept multiple references separated by commas, semicolons, or new lines.
@@ -234,10 +245,8 @@ Simple Calendar is recommended for automatic timing; the editor's manual test bu
 - Restyled GM dialogs with a dark Choom Trade/Vendit-inspired Foundry window chrome instead of the grey host background.
 - Tightened Bodega Manager toolbar/card actions and moved Tile scripts into a dedicated full-width strip so long IDs cannot bleed into the button area.
 
-
 ## v2.3.2 live transaction notes
 Player purchases are processed by the active GM through a per-Bodega serialized transaction queue. Open player shop windows receive committed stock quantities immediately, including Sold Out state. The curated Dynamic Item search now uses a bounded scrollable result panel rather than a static text-only search field.
-
 
 ## Package-aware buybacks
 Cyberpunk RED uses stack quantities such as `system.amount: 10` for many market packages. Bodega stores the original market package size on newly stocked/purchased Items and resolves compendium source metadata for existing Actor Items. Buyback offers are prorated by the number of individual units sold, then rounded down once to whole eurobucks. Example: a 10-round 100eb ammunition package at a 50% buyback rate is worth 50eb for all 10 rounds, 25eb for 5 rounds, and 5eb for 1 round. Very cheap partial quantities can be worth less than 1eb; sell more units at once to receive a whole-eb offer.
@@ -252,16 +261,6 @@ As of v2.3.9, **GM Review is actionable** rather than a dead-end safety label. v
 An approved review uses the normal serialized GM-authoritative buyback transaction. By default the reviewed package definition is stamped onto any remaining Actor stack, so later partial sales can be valued automatically. Cancelling or closing the GM review moves no inventory and no eurobucks; an open review stays pending until the GM makes a decision. Players cannot supply or spoof the trusted package override themselves; only the active GM review dialog can create it.
 
 Atomic Items with no stack field remain ordinary single items. CPR ammo keeps the established conservative fallback rules when source metadata is missing: grenade/rocket 1, battery 8 (or an explicit description count), other standard ammo 10.
-
-## Legal / Homebrew Content Policy
-
-This is unofficial homebrew content for use with Cyberpunk RED.
-
-This project is provided free of charge under the R. Talsorian Games Homebrew Content Policy.
-
-Bodega Persistent Shops for use with Cyberpunk RED is unofficial content provided under the Homebrew Content Policy of R. Talsorian Games and is not approved or endorsed by RTG. This content references materials that are the property of R. Talsorian Games and its licensees.
-
-Cyberpunk RED and related properties are the property of R. Talsorian Games and their respective licensees.
 
 ## Credits and Asset Notice (bodega.webp)
 
@@ -279,3 +278,13 @@ Source vectors used for the derivative icon:
 - **Shopping Cart** — SVG Repo, **CC0 License**
 
 The final `bodega.webp` icon bundled in this module is a remixed/edited derivative prepared for Bodega and may be recolored or further refined as needed for future releases.
+
+## Legal / Homebrew Content Policy
+
+This is unofficial homebrew content for use with Cyberpunk RED.
+
+This project is provided free of charge under the R. Talsorian Games Homebrew Content Policy.
+
+Bodega Persistent Shops for use with Cyberpunk RED is unofficial content provided under the Homebrew Content Policy of R. Talsorian Games and is not approved or endorsed by RTG. This content references materials that are the property of R. Talsorian Games and its licensees.
+
+Cyberpunk RED and related properties are the property of R. Talsorian Games and their respective licensees.
