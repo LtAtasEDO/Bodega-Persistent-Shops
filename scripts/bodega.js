@@ -466,6 +466,7 @@ function openBodegaDialog({
     buttons.push({action: "close", label: closeLabel});
     const position = {height: "auto"};
     if (width) position.width = width;
+    if (style && !style.isConnected) document.head.appendChild(style);
     const dlg = new DialogV2({
       window: {title, resizable},
       content,
@@ -473,7 +474,15 @@ function openBodegaDialog({
       position,
       classes: [hostClass]
     });
-    dlg.addEventListener("render", () => attach(dlg.element, () => dlg.close()));
+    dlg.addEventListener("render", () => {
+      attach(dlg.element, () => dlg.close());
+      requestAnimationFrame(() => {
+        const el = dlg.element;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.top < 12) el.style.top = "12px";
+      });
+    });
     dlg.addEventListener("close", () => finishClose(dlg.element));
     dlg.render({force: true});
     return dlg;
@@ -1722,8 +1731,13 @@ function makeAdminCSS(accent="#00FFF7", bodyId){
   const highlight = String(accent).toUpperCase() === "#E64539" ? accent : "#f2d64b";
   return `
 .dialog-host-${bodyId}, #${bodyId}{ --accent:${accent}; --yellow:${highlight}; --hover:#fff0a0; --bg:#080c0f; --panel:#10171d; --text:#edfaff; --muted:#8fb8c2; color:var(--text); }
-.dialog-host-${bodyId}{ background:var(--bg) !important; }
+.dialog-host-${bodyId}{
+  background:var(--bg) !important;
+  max-height:min(900px, calc(100vh - 24px)) !important;
+  display:flex !important; flex-direction:column !important;
+}
 .dialog-host-${bodyId} .window-header{
+  flex:0 0 auto !important;
   background:#080c0f !important; color:var(--text) !important;
   border:1px solid var(--accent); border-top:3px solid var(--yellow); border-bottom:0;
   border-radius:10px 10px 0 0; box-shadow:0 0 14px rgba(0,0,0,.45);
@@ -1732,15 +1746,26 @@ function makeAdminCSS(accent="#00FFF7", bodyId){
 .dialog-host-${bodyId} .window-header .close,
 .dialog-host-${bodyId} .window-header .popout{ color:var(--text) !important; }
 .dialog-host-${bodyId} .window-content{
+  display:flex !important; flex-direction:column !important;
+  flex:1 1 auto !important; min-height:0 !important; overflow:hidden !important;
   background-color:#080c0f !important; color:var(--text) !important;
   background-image:radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px),radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px),linear-gradient(#080c0f,#080c0f) !important;
   background-size:24px 24px,24px 24px,auto !important; background-position:0 0,12px 12px,0 0 !important;
   border-left:1px solid var(--accent); border-right:1px solid var(--accent); padding:8px 10px !important;
 }
-.dialog-host-${bodyId} .dialog-form,
-.dialog-host-${bodyId} .dialog-content{ gap:0 !important; margin:0 !important; padding:0 !important; }
+.dialog-host-${bodyId} .dialog-form{
+  display:flex !important; flex-direction:column !important;
+  flex:1 1 auto !important; min-height:0 !important; overflow:hidden !important;
+  gap:0 !important; margin:0 !important; padding:0 !important;
+}
+.dialog-host-${bodyId} .dialog-content{
+  flex:1 1 auto !important; min-height:0 !important;
+  overflow-y:auto !important; overflow-x:hidden !important;
+  gap:0 !important; margin:0 !important; padding:0 !important;
+}
 .dialog-host-${bodyId} .dialog-buttons,
 .dialog-host-${bodyId} .form-footer{
+  flex:0 0 auto !important;
   background:#080c0f !important; border:1px solid var(--accent); border-top:1px solid rgba(255,255,255,.08);
   border-radius:0 0 10px 10px; padding:7px 10px !important; margin:0 !important;
 }
@@ -1856,7 +1881,7 @@ function makeAdminCSS(accent="#00FFF7", bodyId){
   display:inline-flex; align-items:center; justify-content:center;
 }
 /* Hard stop for horizontal spill */
-#${bodyId} .wrap { overflow: hidden; box-sizing: border-box; }
+#${bodyId} .wrap { overflow-x: hidden; overflow-y: visible; box-sizing: border-box; }
 #${bodyId} .list { overflow-x: hidden; }
 
 /* Make rows able to shrink within the card */
@@ -1942,10 +1967,16 @@ function makePlayerCSS(accent = "#00FFF7", bodyId){
 
   return `
 /* ---------- Bodega skin scope (wins against Foundry theme) ---------- */
-.dialog-host-${bodyId} { --accent:${accent}; --yellow:${highlight}; --bg:${bg}; --panel:${panel}; --muted:${muted}; --text:${text}; --line:${line}; }
+.dialog-host-${bodyId} {
+  --accent:${accent}; --yellow:${highlight}; --bg:${bg}; --panel:${panel}; --muted:${muted}; --text:${text}; --line:${line};
+  max-height:min(900px, calc(100vh - 24px)) !important;
+  display:flex !important;
+  flex-direction:column !important;
+}
 
 /* Kill host theme and draw neon chrome */
 .dialog-host-${bodyId} .window-header{
+  flex:0 0 auto !important;
   background:${bg} !important;
   color:var(--text) !important;
   border:1px solid var(--accent);
@@ -1956,6 +1987,11 @@ function makePlayerCSS(accent = "#00FFF7", bodyId){
 }
 .dialog-host-${bodyId} .window-title{ color:var(--text) !important; font-weight:800; letter-spacing:.2px; }
 .dialog-host-${bodyId} .window-content{
+  display:flex !important;
+  flex-direction:column !important;
+  flex:1 1 auto !important;
+  min-height:0 !important;
+  overflow:hidden !important;
   background:${bg} !important;
   border:1px solid var(--accent);
   border-top:0;
@@ -1970,10 +2006,24 @@ function makePlayerCSS(accent = "#00FFF7", bodyId){
 }
 
 /* Footer buttons zone */
-.dialog-host-${bodyId} .dialog-form,
-.dialog-host-${bodyId} .dialog-content{ gap:0 !important; margin:0 !important; padding:0 !important; }
+.dialog-host-${bodyId} .dialog-form{
+  display:flex !important;
+  flex-direction:column !important;
+  flex:1 1 auto !important;
+  min-height:0 !important;
+  overflow:hidden !important;
+  gap:0 !important; margin:0 !important; padding:0 !important;
+}
+.dialog-host-${bodyId} .dialog-content{
+  flex:1 1 auto !important;
+  min-height:0 !important;
+  overflow-y:auto !important;
+  overflow-x:hidden !important;
+  gap:0 !important; margin:0 !important; padding:0 !important;
+}
 .dialog-host-${bodyId} .dialog-buttons,
 .dialog-host-${bodyId} .form-footer{
+  flex:0 0 auto !important;
   background:${bg} !important;
   border-top:1px solid rgba(255,255,255,.08);
   border-radius:0 0 10px 10px;
@@ -2139,18 +2189,11 @@ function autosizeDialog(appEl, bodyId){
   const natural = wrap.scrollHeight + hH + fH + margin;
   const capH = Math.max(360, Math.min(window.innerHeight - 24, 900));
 
+  app.style.maxHeight = `${capH}px`;
   if (natural <= capH){
     app.style.height = "auto";
-    content.style.height = "auto";
-    content.style.overflowX = "hidden";
-    content.style.overflowY = "visible";
   } else {
-    const totalH  = Math.min(natural, capH);
-    app.style.height = `${totalH}px`;
-    const contentH = Math.max(200, totalH - hH - fH);
-    content.style.height = `${contentH}px`;
-    content.style.overflowX = "hidden";
-    content.style.overflowY = "auto";
+    app.style.height = `${Math.min(natural, capH)}px`;
   }
 }
 function observeResize(app, bodyId){
