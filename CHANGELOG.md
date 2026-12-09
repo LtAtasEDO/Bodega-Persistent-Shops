@@ -1,5 +1,18 @@
 # Bodega Persistent Shops Changelog
 
+## 2.4.2
+- Added Foundry VTT v13 (verified 13.351) and Cyberpunk RED Core 0.93.0 compatibility while preserving Foundry v12 support.
+- Replaced removed/deprecated global `randomID()` and `duplicate()` calls with `foundry.utils.randomID()` and `foundry.utils.deepClone()`.
+- Updated `getSceneControlButtons` to support Foundry v13's object-based scene controls (`tokens` / `onChange`) alongside v12's array format.
+- Updated `TextEditor.getDragEventData` to use the v13 `foundry.applications.ux.TextEditor.implementation` namespace with v12 fallback.
+- Updated `TableResult` resolution for Foundry v13's `documentUuid` and `description` fields.
+- Migrated Manager, Editor, Options, Player Shop, Item Preview, GM Buyback Review, and delete confirmation dialogs to `DialogV2` (with v12 fallback), guarded in-body buttons against form submission, gave Edit Bodega its own isolated DOM/CSS scope, and fixed v13 checkbox rendering.
+- Added drag-and-drop support for RollTables and Item Compendium Packs on source fields in **Options** and **Edit Bodega**.
+- Hardened CPR 0.93.0 purchase delivery and rollback by stripping stale `cprInstallTree` flags, passing `{ createInstalled: false, CPRsplitStack: true }`, and rolling back only newly created embedded Item IDs.
+- Updated optional Monk's Active Tile Triggers compatibility (verified `13.06`) and removed `maximum` caps on optional recommendations.
+- Added recommended Simple Calendar Reborn 2.5.4 for Foundry v13 support while preserving Simple Calendar 2.4.18 for Foundry v12 support in array format.
+- Added recommended Simple Calendar Reborn/Simple Best Practices to `README.md`
+
 ## 2.4.1
 - Fixed read-only previews displaying inherited weapon defaults (including 1d6 damage) on ordinary cyberware such as Neural Link and optics. Combat details now require a Weapon Item, the explicit `system.isWeapon` capability, or a configured secondary-weapon upgrade.
 - Retained legitimate cyberweapon damage, including Vampyres at 1d6; no name-based or damage-value heuristics.
