@@ -1,5 +1,5 @@
 /**
- * Bodega™ Persistent Shops — Foundry VTT Module v2.4.1
+ * Bodega™ Persistent Shops — Foundry VTT Module v2.4.2
  *
  * Ported from the Bodega™ v2.0.3 / v2.0.3c macros for Foundry VTT 12.
  * Keeps the existing world setting namespace (bodega.db) so configured shops migrate in place.
@@ -9,7 +9,7 @@
 "use strict";
 
 const MODULE_ID = "bodega";
-const MODULE_VERSION = "2.4.1";
+const MODULE_VERSION = "2.4.2";
 const SOCKET = `module.${MODULE_ID}`;
 let isGM = false;
 let sceneId = null;
@@ -333,6 +333,8 @@ async function giveFromShopQty(actor, shopItem, qty=1){
   }
 
   delete data._id;
+  delete data.flags?.["cyberpunk-red-core"]?.cprInstallTree;
+  delete data.flags?.cprInstallTree;
 
   const sys = data.system ?? {};
   const field = resolveQtyField(sys);
@@ -350,11 +352,11 @@ async function giveFromShopQty(actor, shopItem, qty=1){
       else if (typeof sys.price === "number") sys.price = Math.max(0, Number(shopItem.marketPackagePrice|0));
     }
     data.system = sys;
-    return actor.createEmbeddedDocuments("Item", [data]);
+    return actor.createEmbeddedDocuments("Item", [data], {createInstalled:false, CPRsplitStack:true});
   } else {
     // No stackable field → create N copies. Stamp each copy so a later buyback retains source pricing metadata.
     const payload = Array.from({length: qty}, () => stampMarketPackageFlags(foundry.utils.duplicate(data), {size:1, price:sourceMarketPrice, sourceUuid:shopItem.uuid || doc?.uuid || null}));
-    return actor.createEmbeddedDocuments("Item", payload);
+    return actor.createEmbeddedDocuments("Item", payload, {createInstalled:false, CPRsplitStack:true});
   }
 }
 
@@ -371,8 +373,12 @@ const esc = (s="") => String(s)
 
 // CSS selectors cannot safely target an unescaped ID that begins with a digit.
 // Prefix every dialog body ID so randomID() can never create the old player-only skin failure.
+const makeId = (length = 16) =>
+  foundry?.utils?.randomID?.(length)
+  ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`.slice(0, length);
+
 function makeUiId(kind="ui"){
-  return `bodega-${kind}-${randomID()}`;
+  return `bodega-${kind}-${makeId()}`;
 }
 
 // Foundry may keep a closing Dialog in the DOM briefly for its close animation.
@@ -380,6 +386,140 @@ function makeUiId(kind="ui"){
 function cleanupDialogVisuals(style, observer=null){
   observer?.disconnect?.();
   window.setTimeout(() => style?.remove?.(), 750);
+}
+
+function openBodegaDialog({
+  title,
+  content,
+  bodyId,
+  accent,
+  style,
+  width = null,
+  minW = null,
+  capW = null,
+  resizable = true,
+  autosize = true,
+  closeLabel = "Close",
+  onSave = null,
+  onRender = null,
+  onClose = null
+}){
+  let observer = null;
+  let closed = false;
+  const hostClass = `dialog-host-${bodyId}`;
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+
+  const guardButtons = (root) => {
+    for (const btn of root.querySelectorAll("button:not([type])")) btn.type = "button";
+  };
+
+  const attach = (appEl, closeDialog) => {
+    if (!appEl) return;
+    if (style && !style.isConnected) document.head.appendChild(style);
+    appEl.classList.add(hostClass);
+    if (minW) appEl.dataset.bodegaMinW = String(minW);
+    if (capW) appEl.dataset.bodegaCapW = String(capW);
+    forceFooterButtons(appEl, accent);
+    const root = appEl.querySelector(`#${bodyId}`);
+    if (root){
+      guardButtons(root);
+      if (!root.dataset.bodegaEnterGuard){
+        root.dataset.bodegaEnterGuard = "1";
+        root.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" && event.target?.tagName === "INPUT") event.preventDefault();
+        });
+        const btnObserver = new MutationObserver(() => guardButtons(root));
+        btnObserver.observe(root, {childList: true, subtree: true});
+        appEl._bodegaBtnObserver?.disconnect?.();
+        appEl._bodegaBtnObserver = btnObserver;
+      }
+    }
+    if (autosize){
+      autosizeDialog(appEl, bodyId);
+      requestAnimationFrame(() => autosizeDialog(appEl, bodyId));
+      observer?.disconnect?.();
+      observer = observeResize(appEl, bodyId);
+    }
+    if (root && onRender) onRender(root, appEl, closeDialog);
+  };
+
+  const finishClose = (appEl) => {
+    if (closed) return;
+    closed = true;
+    try{ appEl?._bodegaBtnObserver?.disconnect?.(); }catch{}
+    cleanupDialogVisuals(style, observer);
+    if (onClose) onClose();
+  };
+
+  if (DialogV2){
+    const buttons = [];
+    if (onSave){
+      buttons.push({
+        action: "save",
+        label: "Save",
+        callback: async (event, button, dialog) => {
+          const root = dialog.element?.querySelector(`#${bodyId}`);
+          if (root) return onSave(root, dialog.element);
+        }
+      });
+    }
+    buttons.push({action: "close", label: closeLabel});
+    const position = {height: "auto"};
+    if (width) position.width = width;
+    const dlg = new DialogV2({
+      window: {title, resizable},
+      content,
+      buttons,
+      position,
+      classes: [hostClass]
+    });
+    dlg.addEventListener("render", () => attach(dlg.element, () => dlg.close()));
+    dlg.addEventListener("close", () => finishClose(dlg.element));
+    dlg.render({force: true});
+    return dlg;
+  }
+
+  const buttons = {};
+  if (onSave){
+    buttons.save = {
+      label: "Save",
+      callback: async (html) => {
+        const root = html[0].querySelector(`#${bodyId}`);
+        if (root) return onSave(root, html[0].closest(".app"));
+      }
+    };
+  }
+  buttons.close = {label: closeLabel};
+  const options = {resizable};
+  if (width) options.width = width;
+  const dlg = new Dialog({
+    title,
+    content,
+    buttons,
+    render: (html) => attach(html[0].closest(".app"), () => dlg.close()),
+    close: (html) => finishClose(html?.[0]?.closest?.(".app") ?? html)
+  }, options);
+  dlg.render(true);
+  return dlg;
+}
+
+async function confirmBodegaAction({title, content}){
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  if (DialogV2?.confirm){
+    return !!(await DialogV2.confirm({
+      window: {title},
+      content,
+      yes: {default: false},
+      rejectClose: false
+    }));
+  }
+  return !!(await Dialog.confirm({
+    title,
+    content,
+    yes: () => true,
+    no: () => false,
+    defaultYes: false
+  }));
 }
 
 // ---------- Ledger helpers ----------
@@ -415,7 +555,7 @@ async function addToLedger(ledger, rawOrDoc, qty=1){
 }
 
 // ---------- chat approval helpers ----------
-function bodegaNonce(){ return `${Date.now()}-${randomID()}`; }
+function bodegaNonce(){ return `${Date.now()}-${makeId()}`; }
 function b2a(obj){ return btoa(unescape(encodeURIComponent(JSON.stringify(obj)))); }
 function a2b(s){ return JSON.parse(decodeURIComponent(escape(atob(s)))); }
 window.__bodegaDone ||= new Set();
@@ -542,16 +682,17 @@ async function openGMReviewBuyback(payload, localResultCallback=null){
     </div>
   </div>`;
 
-  const dlg = new Dialog({
+  openBodegaDialog({
     title:`Bodega™ — Review ${item.name}`,
     content,
-    buttons:{ cancel:{label:"Cancel Review"} },
-    render:(html)=>{
-      document.head.appendChild(style);
-      const app = html[0].closest(".app");
-      app?.classList.add(`dialog-host-${bodyId}`);
-      forceFooterButtons(app, accent);
-      const root = html[0].querySelector(`#${bodyId}`);
+    bodyId,
+    accent,
+    style,
+    width:720,
+    resizable:true,
+    autosize:false,
+    closeLabel:"Cancel Review",
+    onRender:(root, app, closeDialog)=>{
       const priceInput = root?.querySelector("[data-review-price]");
       const sizeInput = root?.querySelector("[data-review-size]");
       const rememberInput = root?.querySelector("[data-review-remember]");
@@ -613,19 +754,14 @@ async function openGMReviewBuyback(payload, localResultCallback=null){
         sendResult(result);
         if (result?.ok) ui.notifications.info(`Approved ${item.name} buyback for ${result.total|0} eb.`);
         else ui.notifications.warn(result?.message || "The reviewed buyback could not be completed.");
-        dlg.close();
+        closeDialog();
       });
     },
-    close:()=>{
-      cleanupDialogVisuals(style);
+    onClose:()=>{
       if (payload?.nonce) window.__bodegaReviewOpen.delete(payload.nonce);
       if (!finished) sendResult({ok:false, message:"GM review was cancelled. Nothing was sold or paid."});
     }
-  }, {
-    width:720,
-    resizable:true
   });
-  dlg.render(true);
   return {ok:true, pending:true};
 }
 
@@ -692,6 +828,7 @@ async function gmProcessPurchaseUnlocked(payload){
   const ledger = await resolveLedger(shop);
   const beforeQty = item.infinite ? null : Math.max(0, Number(item.qty|0));
   const beforePurse = Math.max(0, Number(shop.purse|0));
+  const existingIds = new Set(buyer.items.map(entry => entry.id));
   let buyerDebited = false;
   let ledgerCredited = false;
   let grantedDocs = [];
@@ -739,7 +876,8 @@ async function gmProcessPurchaseUnlocked(payload){
   } catch (error) {
     console.error("Bodega | Purchase transaction failed", error);
     try {
-      if (grantedDocs.length) await buyer.deleteEmbeddedDocuments("Item", grantedDocs.map(doc => doc.id).filter(Boolean));
+      const rollbackIds = grantedDocs.map(doc => doc.id).filter(id => id && !existingIds.has(id));
+      if (rollbackIds.length) await buyer.deleteEmbeddedDocuments("Item", rollbackIds, {unloadAmmo:false, deleteInstalled:true});
     } catch (rollbackError) { console.error("Bodega | Purchase item rollback failed", rollbackError); }
     try { if (buyerDebited && total > 0) await adjustWealth(buyer, +total, `Bodega Refund: ${item.name} ×${qty}`); }
     catch (rollbackError) { console.error("Bodega | Purchase wealth rollback failed", rollbackError); }
@@ -1055,7 +1193,8 @@ function bodegaDragEventData(event){
   // source is a Sidebar document, a sheet element, or a Canvas placeable. Use
   // Foundry's parser first, then retain the legacy text/plain fallback.
   try {
-    const parsed = globalThis.TextEditor?.getDragEventData?.(event);
+    const TextEditorImpl = foundry?.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+    const parsed = TextEditorImpl?.getDragEventData?.(event);
     if (parsed && typeof parsed === "object" && Object.keys(parsed).length) return parsed;
   } catch(_){}
   try {
@@ -1598,9 +1737,12 @@ function makeAdminCSS(accent="#00FFF7", bodyId){
   background-size:24px 24px,24px 24px,auto !important; background-position:0 0,12px 12px,0 0 !important;
   border-left:1px solid var(--accent); border-right:1px solid var(--accent); padding:8px 10px !important;
 }
-.dialog-host-${bodyId} .dialog-buttons{
+.dialog-host-${bodyId} .dialog-form,
+.dialog-host-${bodyId} .dialog-content{ gap:0 !important; margin:0 !important; padding:0 !important; }
+.dialog-host-${bodyId} .dialog-buttons,
+.dialog-host-${bodyId} .form-footer{
   background:#080c0f !important; border:1px solid var(--accent); border-top:1px solid rgba(255,255,255,.08);
-  border-radius:0 0 10px 10px; padding:7px 10px !important;
+  border-radius:0 0 10px 10px; padding:7px 10px !important; margin:0 !important;
 }
 .dialog-host-${bodyId} form{ background:transparent !important; }
 #${bodyId}{ color:var(--text); }
@@ -1642,7 +1784,19 @@ function makeAdminCSS(accent="#00FFF7", bodyId){
 #${bodyId} .dyn-search-hit .src{ color:var(--muted); font-size:11px; white-space:nowrap; }
 #${bodyId} .dyn-pool-tools [data-dyn-pool]{ max-height:150px; overflow-y:auto; overflow-x:hidden; align-content:flex-start; padding-right:3px; scrollbar-width:thin; scrollbar-color:var(--accent) #05090c; }
 #${bodyId} option{ background:#070b0e; color:var(--text); }
-#${bodyId} input[type="checkbox"]{ accent-color:var(--accent); }
+#${bodyId} input[type="checkbox"]{
+  width:18px !important; height:18px !important; min-height:18px !important;
+  flex:0 0 18px; margin:0 !important; padding:0 !important;
+  border:0 !important; background:transparent !important;
+  appearance:auto !important; -webkit-appearance:auto !important;
+  accent-color:var(--accent);
+}
+#${bodyId} input[type="checkbox"]::before,
+#${bodyId} input[type="checkbox"]::after{ display:none !important; content:none !important; }
+#${bodyId} .drop-hover{
+  border-color:var(--yellow) !important;
+  box-shadow:0 0 0 1px var(--yellow), 0 0 10px color-mix(in srgb, var(--yellow) 35%, transparent) !important;
+}
 #${bodyId} input[type="number"]{ text-align:right; }
 #${bodyId} .list{ display:flex; flex-direction:column; gap:8px; overflow:visible; padding-right:4px; }
 #${bodyId} .card{ background:var(--panel); border:1px solid var(--accent); border-left:3px solid var(--yellow); border-radius:6px; padding:10px; color:var(--text); }
@@ -1816,11 +1970,15 @@ function makePlayerCSS(accent = "#00FFF7", bodyId){
 }
 
 /* Footer buttons zone */
-.dialog-host-${bodyId} .dialog-buttons{
+.dialog-host-${bodyId} .dialog-form,
+.dialog-host-${bodyId} .dialog-content{ gap:0 !important; margin:0 !important; padding:0 !important; }
+.dialog-host-${bodyId} .dialog-buttons,
+.dialog-host-${bodyId} .form-footer{
   background:${bg} !important;
   border-top:1px solid rgba(255,255,255,.08);
   border-radius:0 0 10px 10px;
   padding:8px 10px;
+  margin:0 !important;
 }
 
 /* ---------- Content layout ---------- */
@@ -1937,7 +2095,7 @@ function makePlayerCSS(accent = "#00FFF7", bodyId){
 // Footer buttons themed + fixed height
 function forceFooterButtons(app, accent, opts={}){
   const minBtnWidth = Number(opts.minBtnWidth ?? 96);
-  const btns = app.querySelectorAll(".dialog-buttons .dialog-button");
+  const btns = app.querySelectorAll(".dialog-buttons .dialog-button, .form-footer button");
   for (const b of btns){
     Object.assign(b.style, {
       background:"rgba(0,0,0,.5)",
@@ -1961,7 +2119,7 @@ function forceFooterButtons(app, accent, opts={}){
 function autosizeDialog(appEl, bodyId){
   const app = appEl?.[0] ?? appEl; if (!app) return;
   const header  = app.querySelector(".window-header");
-  const footer  = app.querySelector(".dialog-buttons");
+  const footer  = app.querySelector(".dialog-buttons, .form-footer");
   const content = app.querySelector(".window-content");
   const wrap    = content?.querySelector(`#${bodyId} .wrap`);
   if (!content || !wrap) return;
@@ -2112,6 +2270,67 @@ function resolveDynamicItemPacks(ref){
   }
   return found;
 }
+function extractDroppedSourceRef(event, kind){
+  const data = bodegaDragEventData(event);
+  if (data && typeof data === "object"){
+    const type = String(data.type || "");
+    if (kind === "table"){
+      if (type === "RollTable"){
+        return data.uuid || (data.pack ? `Compendium.${normalizeDynamicPackKey(data.pack)}.RollTable.${data.id}` : (data.id ? `RollTable.${data.id}` : null));
+      }
+      if (type === "Compendium"){
+        const key = normalizeDynamicPackKey(data.id || data.collection || data.pack || "");
+        if (game.packs.get(key)?.documentName === "RollTable") return key;
+      }
+      return null;
+    }
+    if (kind === "pack"){
+      if (type === "Compendium"){
+        const key = normalizeDynamicPackKey(data.id || data.collection || data.pack || "");
+        return game.packs.get(key)?.documentName === "Item" ? key : (key || null);
+      }
+      if (type === "Item"){
+        const candidate = data.pack || (String(data.uuid || "").startsWith("Compendium.") ? data.uuid : "");
+        const key = normalizeDynamicPackKey(candidate);
+        if (key) return key;
+      }
+      return null;
+    }
+  }
+  const raw = event.dataTransfer?.getData("text/plain")?.trim() || "";
+  const match = raw.match(/@UUID\[([^\]]+)\]/i);
+  const candidate = match ? match[1].trim() : raw;
+  if (kind === "table" && /RollTable\./i.test(candidate)) return candidate;
+  if (kind === "pack"){
+    const key = normalizeDynamicPackKey(candidate);
+    if (game.packs.get(key)?.documentName === "Item") return key;
+  }
+  return null;
+}
+
+function bindSourceDropTarget(input, kind, onDropped = null){
+  if (!input || input.dataset.bodegaSourceDropBound) return;
+  input.dataset.bodegaSourceDropBound = kind;
+  input.addEventListener("dragover", (e) => { e.preventDefault(); input.classList.add("drop-hover"); });
+  input.addEventListener("dragleave", () => input.classList.remove("drop-hover"));
+  input.addEventListener("drop", async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    input.classList.remove("drop-hover");
+    const ref = extractDroppedSourceRef(e, kind);
+    if (!ref){
+      ui.notifications.warn(kind === "table" ? "Drop a RollTable here." : "Drop an Item Compendium Pack (or an Item from a pack) here.");
+      return;
+    }
+    const existing = splitReferenceList(input.value);
+    if (existing.some(entry => entry.toLowerCase() === ref.toLowerCase())) return;
+    const sep = input.tagName === "TEXTAREA" ? "\n" : ", ";
+    input.value = existing.length ? `${input.value.trim()}${sep}${ref}` : ref;
+    input.dispatchEvent(new Event("input", {bubbles: true}));
+    input.dispatchEvent(new Event("change", {bubbles: true}));
+    if (onDropped) await onDropped(ref);
+  });
+}
+
 async function findDynamicRollTable(ref){
   const candidate = String(ref || "").trim();
   if (!candidate) return null;
@@ -2174,6 +2393,10 @@ async function resolveDynamicTableResultDocument(result){
       if (doc) return doc;
     }
   }catch{}
+  if (result.documentUuid){
+    const doc = await byUUID(result.documentUuid);
+    if (doc) return doc;
+  }
   const collection = String(result.documentCollection || result.collection || "").trim();
   const documentId = String(result.documentId || result.documentID || "").trim();
   if (collection && documentId){
@@ -2186,7 +2409,7 @@ async function resolveDynamicTableResultDocument(result){
     }
     try{ const doc = await fromUuid(`${collection}.${documentId}`); if (doc) return doc; }catch{}
   }
-  const text = String(result.text || "");
+  const text = String(result.description || result.text || "");
   const uuidMatch = text.match(/@UUID\[([^\]]+)\]/i);
   if (uuidMatch){ try{ const doc = await fromUuid(uuidMatch[1]); if (doc) return doc; }catch{} }
   const compendiumMatch = text.match(/@Compendium\[([^\]]+)\]/i);
@@ -2710,48 +2933,35 @@ async function openOptions(){
     </div>
   </div>`;
 
-  const dlg = new Dialog({
+  openBodegaDialog({
     title: "Bodega™ Options",
     content,
-    buttons: {
-      save: {
-        label: "Save",
-        callback: async (html) => {
-          const root = html[0].querySelector(`#${bodyId}`);
-          db.defaults = {
-            ...(db.defaults || {}),
-            packKey: root.querySelector(".pack").value.trim(),
-            rollTable: root.querySelector(".table").value.trim(),
-            fixerDiscounts: {
-              t1: Number(root.querySelector(".d1").value | 0),
-              t2: Number(root.querySelector(".d2").value | 0),
-              t3: Number(root.querySelector(".d3").value | 0),
-            },
-            autoFixerLock:normalizeAutoFixerLock({
-              enabled:root.querySelector(".auto-fixer-lock").checked,
-              threshold:root.querySelector(".auto-fixer-threshold").value
-            })
-          };
-          db.era2045 = !!root.querySelector(".era").checked;
-          syncAllAutoFixerLocks(db);
-          await saveAll(db);
+    bodyId,
+    accent,
+    style,
+    resizable: true,
+    onSave: async (root) => {
+      db.defaults = {
+        ...(db.defaults || {}),
+        packKey: root.querySelector(".pack").value.trim(),
+        rollTable: root.querySelector(".table").value.trim(),
+        fixerDiscounts: {
+          t1: Number(root.querySelector(".d1").value | 0),
+          t2: Number(root.querySelector(".d2").value | 0),
+          t3: Number(root.querySelector(".d3").value | 0),
         },
-      },
-      close: { label: "Close" },
+        autoFixerLock:normalizeAutoFixerLock({
+          enabled:root.querySelector(".auto-fixer-lock").checked,
+          threshold:root.querySelector(".auto-fixer-threshold").value
+        })
+      };
+      db.era2045 = !!root.querySelector(".era").checked;
+      syncAllAutoFixerLocks(db);
+      await saveAll(db);
     },
-    render: (html) => {
-      document.head.appendChild(style);
-      dlg._style = style;
-
-      const app = html[0].closest(".app");
-      app.classList.add(`dialog-host-${bodyId}`);
-
-      forceFooterButtons(app, db.era2045 ? "#E64539" : "#00FFF7");
-
-      autosizeDialog(app, bodyId);
-      requestAnimationFrame(() => autosizeDialog(app, bodyId));
-      dlg._mo = observeResize(app, bodyId);
-      const root = html[0].querySelector(`#${bodyId}`);
+    onRender: (root) => {
+      bindSourceDropTarget(root.querySelector(".pack"), "pack");
+      bindSourceDropTarget(root.querySelector(".table"), "table");
       root.querySelector("[data-test-pack-default]")?.addEventListener("click", ()=>{
         const packs = resolveDynamicItemPacks(root.querySelector(".pack").value);
         if (!packs.length) return ui.notifications.warn("No Item compendium matched those pack references.");
@@ -2765,13 +2975,8 @@ async function openOptions(){
         if (roll?.results?.length && typeof table.toMessage === "function") await table.toMessage(roll.results, {roll:roll.roll});
         ui.notifications.info(`Matched ${tables.length} RollTable${tables.length===1?'':'s'}.`);
       });
-    },
-    close: (appEl) => {
-      cleanupDialogVisuals(dlg._style, dlg._mo);
-    },
-  }, { resizable: true });
-
-  dlg.render(true);
+    }
+  });
 }
 
 // -------------------- helpers for buyback --------------------
@@ -2913,12 +3118,16 @@ function showShopPreview(preview, accent){
     ${preview.details?.length ? `<div class="card preview-details">${preview.details.map(d=>`<div><b>${esc(d.label)}:</b> ${esc(d.value)}</div>`).join("")}</div>` : ""}
     <div class="card preview-description">${sanitizePreviewDescription(preview.description) || '<p class="muted">No description provided.</p>'}</div>
   </div></div>`;
-  return new Dialog({title:"Bodega™ — Item Preview", content, buttons:{close:{label:"Close"}}, render:html=>{
-    document.head.appendChild(style);
-    const app = html[0].closest(".app");
-    app.classList.add(`dialog-host-${bodyId}`);
-    forceFooterButtons(app, accent);
-  }, close:()=>cleanupDialogVisuals(style)}, {width:720,resizable:true}).render(true);
+  return openBodegaDialog({
+    title:"Bodega™ — Item Preview",
+    content,
+    bodyId,
+    accent,
+    style,
+    width:720,
+    resizable:true,
+    autosize:false
+  });
 }
 async function openStockPreview(shop, stock, buyer, accent){
   const payload = {nonce:bodegaNonce(), userId:game.user.id, shopId:shop.id, buyerUuid:buyer.uuid, itemKey:dynamicItemKey(stock), stockClass:stock.stockClass || "static"};
@@ -3041,7 +3250,7 @@ async function bindShopToTiles(shopOrId, tileDocs=null){
     shop.sceneName = tiles[0].parent.name || shop.sceneName || "";
   }
   await saveAll(db);
-  if (typeof shopOrId === "object" && shopOrId) Object.assign(shopOrId, duplicate(shop));
+  if (typeof shopOrId === "object" && shopOrId) Object.assign(shopOrId, foundry.utils.deepClone(shop));
   ui.notifications.info(`Bound ${tiles.length} Tile${tiles.length === 1 ? "" : "s"} to ${shop.name}.`);
   return tiles.length;
 }
@@ -3061,7 +3270,7 @@ async function unbindSelectedTiles(shopOrId){
     count++;
   }
   await saveAll(db);
-  if (typeof shopOrId === "object" && shopOrId) Object.assign(shopOrId, duplicate(shop));
+  if (typeof shopOrId === "object" && shopOrId) Object.assign(shopOrId, foundry.utils.deepClone(shop));
   ui.notifications.info(`Removed ${count} Bodega Tile binding${count === 1 ? "" : "s"}.`);
   return count;
 }
@@ -3161,22 +3370,15 @@ async function openAdmin() {
     </div>
   </div>`;
 
-  const dlg = new Dialog({
+  openBodegaDialog({
     title: "Bodega™ Manager",
     content,
-    buttons: { close: { label: "Close" } },
-    render: (html)=>{
-      document.head.appendChild(style);
-      const app = html[0].closest(".app");
-      app.classList.add(`dialog-host-${bodyId}`);
-      app.dataset.bodegaMinW = "760";
-      app.dataset.bodegaCapW = "980";
-      forceFooterButtons(app, accent);
-      autosizeDialog(app, bodyId);
-      requestAnimationFrame(()=> autosizeDialog(app, bodyId));
-      dlg._mo = observeResize(app, bodyId);
-
-      const root = html[0].querySelector(`#${bodyId}`);
+    bodyId,
+    accent,
+    style,
+    minW: 760,
+    capW: 980,
+    onRender: (root, app) => {
       const $list = root.querySelector("[data-list]");
 
       const refresh = ()=>{ $list.innerHTML = renderList(); autosizeDialog(app, bodyId); };
@@ -3201,10 +3403,9 @@ async function openAdmin() {
         if (idUnbind) { await unbindSelectedTiles(idUnbind); Object.assign(db, await loadAll()); refresh(); return; }
         if (idEdit) return editShop(db.shops[idEdit]);
         if (idDel) {
-          const ok = await Dialog.confirm({
+          const ok = await confirmBodegaAction({
             title:"Delete Bodega",
-            content:`<p>Delete <b>${esc(db.shops[idDel]?.name ?? idDel)}</b>?</p>`,
-            yes: ()=> true, no: ()=> false, defaultYes: false
+            content:`<p>Delete <b>${esc(db.shops[idDel]?.name ?? idDel)}</b>?</p>`
           });
           if (!ok) return;
           await unbindAllShopTiles(idDel);
@@ -3218,8 +3419,10 @@ async function openAdmin() {
       });
 
       async function editShop(v=null){
-        const data = v ? duplicate(v) : {
-          id: randomID(), name: "New Bodega", sceneOnly: true,
+        const editorBodyId = makeUiId("edit");
+        const style2 = document.createElement("style"); style2.textContent = makeAdminCSS(accent, editorBodyId);
+        const data = v ? foundry.utils.deepClone(v) : {
+          id: makeId(), name: "New Bodega", sceneOnly: true,
           sceneId, sceneName: canvas?.scene?.name ?? "",
           packKey: db.defaults?.packKey ?? "",
           rollTable: db.defaults?.rollTable ?? "",
@@ -3263,9 +3466,9 @@ async function openAdmin() {
         db.shops[data.id] = data; await saveAll(db); // ensure exists immediately
         refresh();
 
-        const content = `
-        <div id="${bodyId}">
-          <div class="wrap">
+        const editContent = `
+        <div id="${editorBodyId}">
+          <div class="wrap edit">
             <div class="row">
               <label style="flex:1">Name<br><input type="text" class="v-name" value="${esc(data.name)}"></label>
               <label style="width:240px">ID (for triggers)<br><input type="text" class="v-id" value="${esc(data.id)}"></label>
@@ -3475,40 +3678,31 @@ async function openAdmin() {
           `).join("");
         }
 
-        const edDlg = new Dialog({
+        openBodegaDialog({
           title: `Edit Bodega — ${data.name}`,
-          content,
-          buttons: {
-            save: { label:"Save", callback: async (html)=>{
-              const rootEd = html[0].querySelector(`#${bodyId}`);
-              data.name      = rootEd.querySelector(".v-name").value.trim() || data.name;
-              const newId    = rootEd.querySelector(".v-id").value.trim()   || data.id;
-              data.sceneOnly = rootEd.querySelector(".v-scene").checked;
-              if (data.sceneOnly) { data.sceneId = sceneId; data.sceneName = canvas?.scene?.name ?? ""; }
-              data.packKey   = rootEd.querySelector(".v-pack").value.trim();
-              data.rollTable = rootEd.querySelector(".v-table").value.trim();
-              readDynamicEditorForm(rootEd, data);
-              if (data.dynamic.enabled && !data.dynamic.initializedAt && getSimpleCalendar()){
-                await initializeDynamicShop(data, db.defaults, calendarTimestamp(), {markPastTraffic:true});
-              }
+          content: editContent,
+          bodyId: editorBodyId,
+          accent,
+          style: style2,
+          onSave: async (rootEd) => {
+            data.name      = rootEd.querySelector(".v-name").value.trim() || data.name;
+            const newId    = rootEd.querySelector(".v-id").value.trim()   || data.id;
+            data.sceneOnly = rootEd.querySelector(".v-scene").checked;
+            if (data.sceneOnly) { data.sceneId = sceneId; data.sceneName = canvas?.scene?.name ?? ""; }
+            data.packKey   = rootEd.querySelector(".v-pack").value.trim();
+            data.rollTable = rootEd.querySelector(".v-table").value.trim();
+            readDynamicEditorForm(rootEd, data);
+            if (data.dynamic.enabled && !data.dynamic.initializedAt && getSimpleCalendar()){
+              await initializeDynamicShop(data, db.defaults, calendarTimestamp(), {markPastTraffic:true});
+            }
 
-              const oldId = data.id;
-              if (newId !== data.id) { delete db.shops[data.id]; data.id = newId; }
-              db.shops[data.id] = data; await saveAll(db);
-              if (newId !== oldId) await refreshShopTileBindings(data, oldId);
-              refresh();
-            }},
-            close: { label:"Close" }
+            const oldId = data.id;
+            if (newId !== data.id) { delete db.shops[data.id]; data.id = newId; }
+            db.shops[data.id] = data; await saveAll(db);
+            if (newId !== oldId) await refreshShopTileBindings(data, oldId);
+            refresh();
           },
-          render: (html)=>{
-            const style2 = document.createElement("style"); style2.textContent = makeAdminCSS(accent, bodyId);
-            document.head.appendChild(style2); edDlg._style = style2;
-
-            const app2 = html[0].closest('.app');
-            app2.classList.add(`dialog-host-${bodyId}`);
-            forceFooterButtons(app2, accent);
-
-            const rootEd = html[0].querySelector(`#${bodyId}`);
+          onRender: (rootEd, app2) => {
             const $items    = rootEd.querySelector("[data-items]");
             const $drop     = rootEd.querySelector("[data-drop]");
             const $dropFace = rootEd.querySelector("[data-drop-face]");
@@ -3559,6 +3753,10 @@ async function openAdmin() {
               if ($dynSearch?.value.trim()) renderDynamicSearchResults();
             }
             buildSuggestions();
+            bindSourceDropTarget($packIn, "pack");
+            bindSourceDropTarget($tableIn, "table");
+            bindSourceDropTarget(rootEd.querySelector(".dyn-pack"), "pack", () => persistDynamicForm({initialize:true}));
+            bindSourceDropTarget(rootEd.querySelector(".dyn-table"), "table", () => persistDynamicForm({initialize:true}));
 
             function hideDynamicSearchResults(){ if ($dynSearchResults){ $dynSearchResults.hidden = true; $dynSearchResults.innerHTML = ""; } }
             function renderDynamicSearchResults(){
@@ -3593,7 +3791,7 @@ async function openAdmin() {
               data.ledgerUuid = a.uuid;
               await commit();
               $ledgerRow.innerHTML = `<span class="face-chip" data-ledger-chip><span class="muted">Linked:</span> <b>${esc(a.name)}</b> <span class="x" title="Clear">✕</span></span>`;
-              autosizeDialog(app2, bodyId);
+              autosizeDialog(app2, editorBodyId);
             }
             function dragOver2(e){ e.preventDefault(); e.currentTarget.classList.add("drag"); }
             function dragLeave2(e){ e.preventDefault(); e.currentTarget.classList.remove("drag"); }
@@ -3638,7 +3836,7 @@ async function openAdmin() {
               const hit = data.vendorActors.find(entry => (actorId && entry.actorId === actorId) || (actorUuid && entry.actorUuid === actorUuid));
               const record = {actorId, actorUuid, name:actor.name, img:actor.img || actor.prototypeToken?.texture?.src || "icons/svg/mystery-man.svg"};
               if (hit) Object.assign(hit, record); else data.vendorActors.push(record);
-              await commit(); refreshVendorBindings(); autosizeDialog(app2, bodyId);
+              await commit(); refreshVendorBindings(); autosizeDialog(app2, editorBodyId);
               ui.notifications.info(`${actor.name} now opens ${data.name} from its Token HUD.`);
             }
             async function bindSpecificVendorToken(tokenLike){
@@ -3663,7 +3861,7 @@ async function openAdmin() {
                 img:tok.texture?.src || actor?.img || "icons/svg/mystery-man.svg"
               };
               if (hit) Object.assign(hit, record); else data.vendorTokens.push(record);
-              await commit(); refreshVendorBindings(); autosizeDialog(app2, bodyId);
+              await commit(); refreshVendorBindings(); autosizeDialog(app2, editorBodyId);
               ui.notifications.info(`${record.name} now opens ${data.name} from this specific Token.`);
               return record;
             }
@@ -3690,13 +3888,13 @@ async function openAdmin() {
               const row=ev.target.closest("[data-vendor-actor-i]");
               if (!row || !ev.target.closest("[data-vendor-actor-rem]")) return;
               const idx=Number(row.getAttribute("data-vendor-actor-i")); if(!Number.isInteger(idx)) return;
-              data.vendorActors.splice(idx,1); await commit(); refreshVendorBindings(); autosizeDialog(app2, bodyId);
+              data.vendorActors.splice(idx,1); await commit(); refreshVendorBindings(); autosizeDialog(app2, editorBodyId);
             });
             $vendorTokens?.addEventListener("click", async ev => {
               const row=ev.target.closest("[data-vendor-token-i]");
               if (!row || !ev.target.closest("[data-vendor-token-rem]")) return;
               const idx=Number(row.getAttribute("data-vendor-token-i")); if(!Number.isInteger(idx)) return;
-              data.vendorTokens.splice(idx,1); await commit(); refreshVendorBindings(); autosizeDialog(app2, bodyId);
+              data.vendorTokens.splice(idx,1); await commit(); refreshVendorBindings(); autosizeDialog(app2, editorBodyId);
             });
 
             function refreshCustomerDiscounts(){
@@ -3725,7 +3923,7 @@ async function openAdmin() {
               } else {
                 data.customerDiscounts.push({actorUuid:actor.uuid, actorId:actor.id, name:actor.name, img:actor.img || "icons/svg/mystery-man.svg", pct:10});
               }
-              await commit(); refreshCustomerDiscounts(); autosizeDialog(app2, bodyId);
+              await commit(); refreshCustomerDiscounts(); autosizeDialog(app2, editorBodyId);
             }
             $customerDiscountDrop?.addEventListener("dragover", dragOver2);
             $customerDiscountDrop?.addEventListener("dragleave", dragLeave2);
@@ -3744,7 +3942,7 @@ async function openAdmin() {
               const idx = Number(row?.getAttribute("data-customer-discount-i"));
               if (!Number.isInteger(idx) || !data.customerDiscounts[idx]) return;
               data.customerDiscounts.splice(idx,1);
-              await commit(); refreshCustomerDiscounts(); autosizeDialog(app2, bodyId);
+              await commit(); refreshCustomerDiscounts(); autosizeDialog(app2, editorBodyId);
             });
 
             async function commit(){ db.shops[data.id]=data; await saveAll(db); refresh(); }
@@ -3838,7 +4036,7 @@ async function openAdmin() {
               data.items.push(syncAutoFixerLock(item, db.defaults, {newItem:true}));
               if ($items) $items.innerHTML = renderItems();
               $quick.value = "";
-              await commit(); autosizeDialog(app2, bodyId);
+              await commit(); autosizeDialog(app2, editorBodyId);
             }
 
             rootEd.addEventListener("click", async (ev)=>{
@@ -3850,7 +4048,7 @@ async function openAdmin() {
                 await addDynamicPoolDocument(data.dynamic.stockPool, doc);
                 if ($dynSearch) $dynSearch.value = "";
                 hideDynamicSearchResults();
-                await commit(); refreshDynamicPool(); autosizeDialog(app2, bodyId); return;
+                await commit(); refreshDynamicPool(); autosizeDialog(app2, editorBodyId); return;
               }
               const dynRemove = ev.target.closest("[data-dyn-pool-rem]")?.getAttribute("data-dyn-pool-rem");
               if (dynRemove != null){
@@ -3870,7 +4068,7 @@ async function openAdmin() {
                 await addDynamicPoolDocument(data.dynamic.stockPool, doc);
                 if ($dynSearch) $dynSearch.value = "";
                 hideDynamicSearchResults();
-                await commit(); refreshDynamicPool(); autosizeDialog(app2, bodyId); return;
+                await commit(); refreshDynamicPool(); autosizeDialog(app2, editorBodyId); return;
               }
               if (ev.target.closest("[data-dyn-test]")){
                 readDynamicEditorForm(rootEd, data);
@@ -3883,7 +4081,7 @@ async function openAdmin() {
                 data.dynamic.enabled = true;
                 await fillDynamicStock(data, {replace:true, defaults:db.defaults, now:calendarTimestamp()});
                 if (getSimpleCalendar() && !data.dynamic.initializedAt) await initializeDynamicShop(data, db.defaults, calendarTimestamp(), {markPastTraffic:true});
-                await commit(); if ($items) $items.innerHTML = renderItems(); refreshDynamicStatus(); autosizeDialog(app2, bodyId);
+                await commit(); if ($items) $items.innerHTML = renderItems(); refreshDynamicStatus(); autosizeDialog(app2, editorBodyId);
                 return ui.notifications.info(`Generated ${(data.items||[]).filter(item=>item.dynamicManaged).length} dynamic products for ${data.name}.`);
               }
               if (ev.target.closest("[data-dyn-traffic-now]")){
@@ -3896,25 +4094,25 @@ async function openAdmin() {
                 readDynamicEditorForm(rootEd, data);
                 await restockDynamicShop(data, {defaults:db.defaults, now:calendarTimestamp()});
                 if (getSimpleCalendar()) scheduleNextRestock(data, calendarTimestamp());
-                await commit(); if ($items) $items.innerHTML = renderItems(); refreshDynamicStatus(); autosizeDialog(app2, bodyId);
+                await commit(); if ($items) $items.innerHTML = renderItems(); refreshDynamicStatus(); autosizeDialog(app2, editorBodyId);
                 return ui.notifications.info(`${data.name} restocked.`);
               }
               if (ev.target.closest("[data-bind-tile]")) {
                 await commit();
                 await bindShopToTiles(data);
-                const fresh = await loadAll(); Object.assign(db, fresh); Object.assign(data, duplicate(fresh.shops?.[data.id] || data));
+                const fresh = await loadAll(); Object.assign(db, fresh); Object.assign(data, foundry.utils.deepClone(fresh.shops?.[data.id] || data));
                 const status = rootEd.querySelector("[data-tile-status]"); if (status) status.textContent = `Bound Tiles: ${(data.tileUuids||[]).length}`;
                 return;
               }
               if (ev.target.closest("[data-unbind-tile]")) {
                 await unbindSelectedTiles(data);
-                const fresh = await loadAll(); Object.assign(db, fresh); Object.assign(data, duplicate(fresh.shops?.[data.id] || data));
+                const fresh = await loadAll(); Object.assign(db, fresh); Object.assign(data, foundry.utils.deepClone(fresh.shops?.[data.id] || data));
                 const status = rootEd.querySelector("[data-tile-status]"); if (status) status.textContent = `Bound Tiles: ${(data.tileUuids||[]).length}`;
                 return;
               }
               if (ev.target.closest("[data-helper-tile]")) return createTileHelperMacro();
               const i = ev.target.closest("[data-rem]")?.getAttribute("data-rem");
-              if (i != null) { data.items.splice(Number(i),1); if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(app2, bodyId); }
+              if (i != null) { data.items.splice(Number(i),1); if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(app2, editorBodyId); }
               if (ev.target.closest("[data-qadd]")) return doQuickAdd();
               if (ev.target.closest("[data-testr]")){
                 const ref = $tableIn.value.trim() || db.defaults.rollTable;
@@ -3956,7 +4154,7 @@ async function openAdmin() {
               const price = (doc.system?.price?.market != null) ? Number(doc.system.price.market) : (Number(doc.system?.price) || 0);
               const item = { uuid, name: doc.name, img: doc.img, price: Math.max(0, price|0), packageSize:marketPackageSizeFromData(doc), marketPackagePrice:Math.max(0, price|0), qty: 1, infinite: false, fixerOnly:false, fixerMinRank:null, autoFixerLocked:false, dynamicManaged:false, tradeIn:false, stockClass:"static" };
               data.items.push(syncAutoFixerLock(item, db.defaults, {newItem:true}));
-              if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(app2, bodyId);
+              if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(app2, editorBodyId);
             }
             $drop.addEventListener("dragover", dragOver);
             $drop.addEventListener("dragleave", dragLeave);
@@ -3972,7 +4170,7 @@ async function openAdmin() {
               if (!doc) return ui.notifications.warn("Could not resolve that Item.");
               data.dynamic = normalizeDynamicSettings(data.dynamic);
               await addDynamicPoolDocument(data.dynamic.stockPool, doc);
-              await commit(); refreshDynamicPool(); autosizeDialog(app2, bodyId);
+              await commit(); refreshDynamicPool(); autosizeDialog(app2, editorBodyId);
             }
             $dynDrop?.addEventListener("dragover", dragOver);
             $dynDrop?.addEventListener("dragleave", dragLeave);
@@ -3998,31 +4196,19 @@ async function openAdmin() {
               if (!img) return ui.notifications.warn("Drop a Token or Actor.");
               data.faces = data.faces || [];
               data.faces.push({ img, name: name || "" });
-              await commit(); renderFaces(); autosizeDialog(app2, bodyId);
+              await commit(); renderFaces(); autosizeDialog(app2, editorBodyId);
             }
             $dropFace.addEventListener("dragover", dragOver);
             $dropFace.addEventListener("dragleave", dragLeave);
             $dropFace.addEventListener("drop", onDropFace);
 
             renderFaces();
-            autosizeDialog(app2, bodyId);
-            requestAnimationFrame(()=> autosizeDialog(app2, bodyId));
-            edDlg._mo = observeResize(app2, bodyId);
           },
-          close: (appEl)=>{
-            cleanupDialogVisuals(edDlg._style, edDlg._mo);
-            refresh();
-          }
+          onClose: () => refresh()
         });
-        edDlg.render(true);
       }
-    },
-    close: (appEl)=> {
-      cleanupDialogVisuals(style, dlg._mo);
     }
   });
-
-  dlg.render(true);
 }
 
 // -------- helper: guess name for legacy string-only faces --------
@@ -4221,17 +4407,15 @@ const content = `
 </div>`;
 
 
-  const dlg = new Dialog({
+  openBodegaDialog({
     title: "Bodega™",
     content,
-    buttons: { close: { label:"Close" } },
+    bodyId,
+    accent,
+    style,
     width: 820,
-    render: (html)=>{
-      document.head.appendChild(style);
-      const app = html[0].closest(".app");
-      app.classList.add(`dialog-host-${bodyId}`);
-      forceFooterButtons(app, accent);
-      const root = html[0].querySelector(`#${bodyId}`);
+    autosize: false,
+    onRender: (root) => {
 
       root.querySelector("[data-list]")?.addEventListener("click", async ev=>{
         const control = ev.target.closest("[data-inspect]");
@@ -4509,13 +4693,8 @@ const content = `
           row.querySelector(".sell")?.removeAttribute("disabled");
         }, 1000);
       });
-    },
-    close: () => {
-      cleanupDialogVisuals(style);
     }
   });
-
-  dlg.render(true);
 }
 
 // -------------------- item/wealth helpers --------------------
@@ -4682,18 +4861,33 @@ Hooks.on("renderTokenHUD", async (hud, html) => {
 
 Hooks.on("getSceneControlButtons", (controls) => {
   if (!game.user?.isGM) return;
-  const tokenControls = controls.find(control => control.name === "token");
+  if (Array.isArray(controls)) {
+    const tokenControls = controls.find(control => control.name === "token");
+    if (!tokenControls) return;
+    tokenControls.tools ||= [];
+    if (tokenControls.tools.some(tool => tool.name === "bodega-manager")) return;
+    tokenControls.tools.push({
+      name:"bodega-manager",
+      title:"Bodega™ Manager",
+      icon:"fas fa-store",
+      button:true,
+      visible:true,
+      onClick:() => openAdmin()
+    });
+    return;
+  }
+  const tokenControls = controls.tokens ?? controls.token;
   if (!tokenControls) return;
-  tokenControls.tools ||= [];
-  if (tokenControls.tools.some(tool => tool.name === "bodega-manager")) return;
-  tokenControls.tools.push({
+  tokenControls.tools ||= {};
+  if (tokenControls.tools["bodega-manager"]) return;
+  tokenControls.tools["bodega-manager"] = {
     name:"bodega-manager",
     title:"Bodega™ Manager",
     icon:"fas fa-store",
     button:true,
     visible:true,
-    onClick:() => openAdmin()
-  });
+    onChange:() => openAdmin()
+  };
 });
 
 })();
