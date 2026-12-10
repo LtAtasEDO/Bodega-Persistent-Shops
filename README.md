@@ -1,164 +1,154 @@
-# Bodega-Persistent-Shops for use with Cyberpunk RED
+# Bodega Persistent Shops for Cyberpunk RED
 
-Persistent bodegas for use with Cyberpunk Red with protected vendor ledgers and serialized purchases and live stock updates with GM-review protection of unverified stock. Fixer pricing and automatic Fixer gating with static+dynamic inventory with RollTable/pack sources, Simple Calendar traffic/restocking, with direct Monk's Active Tile binding.
+Persistent, scene-aware storefronts for **Foundry VTT (v12–v13)** and **Cyberpunk RED Core (0.92.1–0.93.0)**.
 
-This module was initially assisted by AI to converts the Bodega™ Manager v2.0.3/v2.0.3c macros to continue as the v2.x module line into a world-loaded Foundry module. Legacy macros can be found in Cyberpunk Red Foundry VTT shared content discord channel.
+Bodega lets a GM run static or self-updating shops with serialized GM-authoritative purchases, protected vendor purses and Actor ledgers, package-aware buybacks with GM review for unverified stacks, Fixer/Operator pricing and gating, Preferred Customer discounts, clickable read-only item and seller previews, NPC Token HUD integration, and direct Monk's Active Tile Triggers binding.
 
-[Bodega™ Persistent Shops Wiki](https://github.com/LtAtasEDO/Bodega-Persistent-Shops/wiki)
+- **Wiki & Guides:** [Bodega Persistent Shops Wiki](https://github.com/LtAtasEDO/Bodega-Persistent-Shops/wiki)
+- **Manifest URL:** `https://github.com/LtAtasEDO/Bodega-Persistent-Shops/releases/latest/download/module.json`
 
-## Compatibility and recommended modules
+---
 
-Foundry VTT **12-13** (verified **13.351**); Cyberpunk RED **0.92.1-0.93.0** (verified **0.93.0**).
+## Compatibility & Recommended Modules
 
-| Recommended module | Minimum | Verified | Maximum |
-| --- | --- | --- | --- |
-| Simple Calendar | 2.4.17 | 2.4.18 | 2.4.18 |
-| Simple Calendar Reborn | 2.5.4 | 2.5.4 | N/A |
-| Monk's Active Tile Triggers | 12.01 | 13.06 | 13.06 |
+- **Foundry VTT:** v12–v13 (verified **13.351**)
+- **Cyberpunk RED Core:** 0.92.1–0.93.0 (verified **0.93.0**)
 
-- **Recommended: Simple Calendar/Simple Calendar Reborn** for in-world customer traffic and scheduled daily restocking.
-- **Recommended: Monk's Active Tile Triggers** for click-to-open Bodega Tiles.
+| Recommended Module | Minimum | Verified | Maximum | Purpose |
+| --- | --- | --- | --- | --- |
+| **Simple Calendar** (Foundry v12) | 2.4.17 | 2.4.18 | 2.4.18 | In-world customer traffic & daily restocking |
+| **Simple Calendar Reborn** (Foundry v13) | 2.5.4 | 2.5.4 | — | In-world customer traffic & daily restocking |
+| **Monk's Active Tile Triggers** | 12.01 | 13.06 | — | Click-to-open Bodega Tiles |
 
-Both modules remain optional recommendations in `module.json`. Bodega does not require them to open shops through its manager, vendor Tokens, or direct API; Simple Calendar enables automatic calendar-driven traffic/restocking.
+All recommended modules are optional. Bodega opens shops through its Manager, bound NPC Tokens, and direct API without them; Simple Calendar enables automated background traffic and daily restocking.
 
-## Simple Calendar Reborn and Simple Calendar Best Practices
+### Simple Calendar vs. Simple Calendar Reborn Best Practices
 
-It is reccomended if using Foundry v12 then use Simple Calendar 2.4.17 - 2.4.18. If using Foundry v13, disable Simple Calendar and enable Simple Calendar Reborn 2.5.4. If both Simple Calendar 2.4.18 and Simple Calendar Reborn 2.5.4 are active at the same time. The legacy 2.4.18 module may/will (depending on module setup) throwing all of the `e.find is not a function (getSceneControlButtons)` and `cannot read properties of undefined (reading 'find') (createJournalDirectory)` crashes—and because both write to `window.SimpleCalendar`, leaving the old one enabled can overwrite Reborn's API.
+- **Foundry VTT v12:** Enable **Simple Calendar** (`2.4.17–2.4.18`) and leave **Simple Calendar Reborn** disabled.
+- **Foundry VTT v13:** Disable legacy **Simple Calendar** (`2.4.18`) and enable **Simple Calendar Reborn** (`2.5.4`).
 
-If both modules are required to be activated. Verify upon loading by pressing F12 Console and confirm there are no `[Detected 1 package: foundrvtt-simple-calendar(2.4.18)]` errors and that Simple Calendar Reborn's main window opens normally. 
+Running both `2.4.18` and `2.5.4` simultaneously on Foundry v13 can cause legacy `2.4.18` to throw `e.find is not a function` (`getSceneControlButtons`) and `Cannot read properties of undefined (reading 'find')` (`createJournalDirectory`) errors—and because both write to `window.SimpleCalendar`, leaving the old module active can overwrite Reborn's API.
 
-## Install
+If your world requires both modules to be active, press **F12** after loading and confirm there are no `[Detected 1 package: foundryvtt-simple-calendar(2.4.18)]` errors and that Simple Calendar Reborn's main window opens normally.
 
-1. Shut down the Foundry world.
-2. Extract the included `bodega` folder into `FoundryVTT/Data/modules/`.
-3. Start Foundry and enable **Bodega™ Persistent Shops** in the world.
-4. Disable or delete the old Bodega Persistent Shops and Autobind macros after confirming the module works.
-5. Or use the Manifest URL on the Foundry Module Installer: [Manifest URL](https://github.com/LtAtasEDO/Bodega-Persistent-Shops/releases/latest/download/module.json)
+---
 
-The module deliberately keeps the original `bodega.db` world setting, so existing configured shops should appear without rebuilding them.
+## Installation
 
-## Preview stat correction (2.4.1)
+### Manifest Install (Recommended)
+1. In Foundry Setup, go to **Add-on Modules → Install Module**.
+2. Paste this Manifest URL and click **Install**:
+   ```text
+   https://github.com/LtAtasEDO/Bodega-Persistent-Shops/releases/latest/download/module.json
+   ```
+3. Launch your Cyberpunk RED world and enable **Bodega Persistent Shops**.
 
-Version 2.4.1 corrects item inspection stats. Ordinary cyberware no longer displays inactive weapon defaults; cyberware marked **Is Weapon** still shows its actual combat values, including genuine 1d6 weapons. Weapon Items and configured secondary-weapon upgrades retain their combat details.
+### Manual Install
+1. Shut down Foundry completely.
+2. Extract the release so the path is `FoundryVTT/Data/modules/bodega/module.json`.
+3. Start Foundry and enable **Bodega Persistent Shops** in your world.
 
-Armor previews show **Body SP** and/or **Head SP** for the locations the item actually covers. SP is the base value; any nonzero ablation appears separately. Unused location defaults are hidden, while shields show current/max **Shield HP**.
+*Upgrading from legacy Bodega macros?* The module preserves the `bodega.db` world setting so existing shops carry over in place. Disable or delete the old Bodega and Autobind macros once confirmed—the GM socket bridge (`module.bodega`) now binds automatically.
 
-Promoted to stable after the maintainer confirmed live player validation of the suspected items and additional item types on October 22, 2026. Stable GitHub update/download URLs are restored for version 2.4.1. For manual installation, stop Foundry, replace the `bodega` module folder, restart, and refresh GM/player browsers. See `VALIDATION.md` for the validation record.
+---
 
-## Item inspection and buyback value limit (2.4.0)
+## Quick Start (5 Minutes)
 
-Click a stock item's **name or image** to open a separate **read-only item preview**. The window shows its description, original market value, package size, and supported equipment stats. It preserves basic text formatting and tables; secret sections, editing controls, executable HTML, interactive rolls, document actions, and embeds are excluded. Foundry reference labels appear as plain text. The preview uses the source UUID or a stored raw trade-in snapshot without granting access to or modifying the source Item.
+1. **Open the Manager:** As GM, click the storefront icon (**Bodega Manager**) under **Token Controls**, or run `game.bodega.openAdmin()`.
+2. **Choose Era Theme (Optional):** Click **Options** to switch between the **2077** (dark slate/yellow/cyan) and **2045 RED** (dark slate/crimson/steel-grey) skins, set default Compendium/RollTable sources, or configure Fixer discounts and automatic high-price Fixer gating.
+3. **Create a Shop:** Click **New Bodega**, name it, and choose whether it is **Scene-only** or available on **Any Scene**.
+4. **Stock Items:** Use the scrollable **Quick Add** search bar (searches World Items + all Item compendiums with icons, market prices, and pack badges), drag Items into the drop zone, or enable **Dynamic Inventory**.
+5. **Connect to the Map:** Choose any combination of:
+   - **NPC Token / Actor Binding:** Drag an Actor/Token into **Actor-wide Vendor** (follows that NPC across Scenes), or select a single placed NPC Token on the canvas and click **Bind Selected Token** for a scene-specific override.
+   - **Monk's Active Tile Triggers:** Select one or more Tiles, click **Bind Selected Tile(s)**, click **Tile Helper** once to create `Bodega — Open Bound Tile`, and call it from a Monk's **Run Macro** action (leave Arguments blank).
+   - **Direct Script / Macro:** Click the **Copy Script** icon on any shop row in the Manager to copy `game.bodega.openShop("SHOP_ID")`.
 
-With an active GM connected, the GM resolves restricted World/Compendium items and checks the customer's Bodega/Fixer eligibility. Without an active GM, a player can preview only sources already readable by that player or raw stock snapshots. Missing sources and unanswered preview requests show a clear notification. Sold-out stock can still be inspected while it remains listed.
+---
 
-Open **Edit Bodega → Buyback / Vendor Cash**:
+## Key Features
 
-- Check **Limit Buyback Value**.
-- Set **Maximum Buyback Value (eb)**, for example `500`.
-- Items with an original market item/package price **at or below** that value qualify for the existing buyback rules; higher-priced items show why they are refused.
-- Uncheck the limit to restore unrestricted values. Category toggles, percentages, package verification, and vendor cash rules still apply.
+### Large-Server Manager Organization
+- **Live Search & Filter Chips:** Filter shops instantly by Name, ID, or Scene, and narrow with one-click chips (**All**, **Current Scene**, **Any Scene**, **Dynamic**, **Static**, **Unbound**).
+- **Collapsible Scene Groups:** Automatically pins **Current Scene** at the top, followed by collapsible Scene folders and **Any Scene / Portable** shops.
+- **Compact Rows:** One-click **Copy Script**, **Bind**, **Unbind**, **Edit**, and **Delete** controls per shop.
 
-The cap uses original market value **before** buyback percentages or Operator bonuses. It does not compare the discounted payout or multiply the cap by the selected quantity. A 1,000 eb package remains above a 500 eb limit even if the customer sells only part of it for 100 eb. Unknown package sizes keep the GM review workflow; the reviewed package price is checked against the cap again when approved.
+### Player Storefront, Portraits & Read-Only Inspection
+- **Clickable Seller Portraits:** Clicking a shopkeeper's portrait opens a bounded, era-themed read-only portrait viewer showing the full artwork and seller name.
+- **Read-Only Item Preview:** Clicking any stock item's name or icon opens a sanitized read-only preview displaying its description, market value, package size, and accurate CPR equipment stats (hiding inactive weapon defaults on ordinary cyberware, showing covered Body/Head SP and ablation on armor, and current/max Shield HP on shields). With an active GM connected, restricted World/Compendium items resolve securely without granting sheet access.
+- **Serialized Purchases:** Every purchase commits through a per-shop GM-authoritative queue, immediately syncing live stock and Sold Out states to all open shop windows.
 
-Existing Bodegas default to **limit off**. Each vendor keeps its own checkbox and threshold. No new runtime dependency is required.
+### Vendor Token / Actor HUD & Player Click Access
+- **GM Access:** Bound vendor Tokens display an **Open Bodega** storefront button on the Foundry Token HUD.
+- **Player Access (No NPC Ownership Required):** Players can open a bound vendor directly on the canvas using the configured gesture in **Configure Game Settings → Bodega → Player Vendor Token Interaction**:
+  - **Ctrl/Cmd + Left Click** *(Recommended default)*
+  - **Shift + Left Click** / **Alt + Left Click** / **Disabled (GM Token HUD only)**
+- Specific Token overrides always take priority over Actor-wide bindings, and Bodega automatically excludes the vendor Token when selecting the customer Actor.
 
-## Open the manager
+### Bound Tile Roster & Orphaned Tile Cleanup
+- Deleting a bound Tile automatically removes its UUID from the owning Bodega via `deleteTile`.
+- **Edit Bodega → Monk's Active Tile Binding** lists every bound Tile with its Scene name and flags deleted Tiles as **MISSING**, letting you unlink individual Tiles or click **Prune Missing** for that shop without touching valid bindings elsewhere.
 
-As GM, choose the **Bodega™ Manager** storefront icon in the Token scene controls, or run:
+### Pricing, Fixer Gating & Preferred Customers
+- **Fixer / Operator Pricing:** Automatically detects Operator/Fixer ranks for buyback bonuses and Fixer-only purchase discounts (configurable in **Options**).
+- **Automatic High-Price Fixer Gate:** Optionally mark items at or above a configurable eurobuck threshold (default `500 eb`) as Fixer-only. Automatic locks are tracked separately from manual Fixer-only toggles.
+- **Preferred Customer Discounts:** Drop any PC Actor or Token into a Bodega's **Preferred Customer Discounts** list to grant a shop-specific purchase discount regardless of Role. Never bypasses Fixer-only access; if a Fixer qualifies for both, the better discount wins without stacking.
 
-```js
-game.bodega.openAdmin();
-```
+### Buybacks, Vendor Purses, Ledgers & GM Review
+- **Purse & Ledger Protection:** Link a Container or Player Actor under **Ledger (Container/Player)** to use its wealth as the vendor's cash pool, or use the Bodega's standalone purse. Serialized buybacks refuse to debit below `0 eb`.
+- **Buyback Value Cap:** Optionally enable **Limit Buyback Value** per Bodega to reject items whose original market item/package price exceeds the vendor's cap (evaluated before buyback percentages or Operator bonuses).
+- **Package-Aware Proration:** Buybacks prorate stacked packages (such as 10-round CPR ammo packs) by individual units sold, rounded down to whole eurobucks. Buying shop packages delivers full package quantities (e.g., 2 × 10-round packs = 20 rounds).
+- **GM Review for Unverified Stacks:** If a stacked non-ammo Item lacks trustworthy package provenance, the player clicks **GM Review** to send an interactive review dialog to the active GM. The GM verifies the original units per market package and approves or cancels; approved definitions can be stamped onto the remaining stack for future sales.
 
-## Open a shop
+### Dynamic Inventory (Static + Dynamic + Trade-In)
+Each Bodega can remain purely **Static** or enable **Dynamic Inventory** driven by Simple Calendar / Simple Calendar Reborn:
+- **Protected Stock Classes:** **Static** (manual GM stock) and **Trade-In** (player-sold items) are never altered by background traffic or deliveries—only **Dynamic** rows rotate and restock.
+- **Sources:** Pull from one or more **RollTables** (UUID, name, or `pack::name`, including nested tables), **Compendium Packs**, or a **Curated List** with scrollable search and drag-and-drop.
+- **Default Cadence:** 5–10 products (1–6 qty), 2–3 randomized NPC customer cycles per day, and one daily restock at 06:00 (**Rotate & Refill** or **Refill Shelves**). Long calendar jumps collapse cleanly to the latest relevant delivery without replaying missed days one-by-one.
+- **Manual Test Controls:** **Test Source**, **Generate Stock**, **Run Customer Cycle**, and **Restock Now** work at any time, even without Simple Calendar.
 
-For a macro, Monk's Active Tile/Trigger script, or another module:
-
-```js
-return game.bodega.openShop("your-shop-id");
-```
-
-Compatibility launcher syntax is also available:
-
-```js
-return game.bodega.launch({ id: "your-shop-id" });
-```
+---
 
 ## Module API
 
-- `game.bodega.openAdmin()` — GM shop manager.
-- `game.bodega.openOptions()` — global Bodega options.
-- `game.bodega.openShop(id)` — player-facing shop.
-- `game.bodega.openVendorToken(token)` — resolve and open a Bodega from a bound vendor Token.
-- `game.bodega.resolveVendorToken(token)` — inspect which Bodega a vendor Token resolves to (specific Token first, then Actor-wide).
-- `game.bodega.playerVendorInteractionMode()` — inspect the configured player vendor modifier-click mode.
-- `game.bodega.launch(input)` — compatibility launcher.
-- `game.bodega.loadAll()` / `saveAll(db)` — database access.
-- `game.bodega.bind()` — manually ensure the socket bridge is bound.
+All methods are exposed on `game.bodega` (and `globalThis.Bodega`):
 
-## What changed from the macros
+### Storefront & Admin Windows
+- `game.bodega.openAdmin()` — Open the GM Bodega Manager.
+- `game.bodega.openOptions()` — Open global Bodega Options.
+- `game.bodega.openShop(shopId, options)` — Open a specific Bodega for the active customer Actor.
+- `game.bodega.launch(input)` — Compatibility launcher accepting a Tile/Monk's context or `{ id: "your-shop-id" }`.
 
-- The GM socket bridge loads automatically; the Autobind macro is no longer required.
-- v2.0.3's full manager, ledger integration, Quick Add, and RollTable tools are retained.
-- Edit Bodega labels the Wealth-linked purse target as **Ledger (Container/Player)**; CPR player Actors and Container Actors are the intended ledger sources.
-- v2.0.3c's repaired player UI and GM buyback ACK/fallback flow are merged in.
-- The socket channel is consolidated under the real module namespace, `module.bodega`.
-- Each dialog receives its own DOM/CSS scope so multiple shop windows can coexist more safely.
+### Tile & Vendor Token Integration
+- `game.bodega.openBoundTile(context)` — Entry point used by the `Bodega — Open Bound Tile` Monk's Active Tile Triggers helper macro.
+- `game.bodega.openTile(tile)` — Open the Bodega bound to a specific Tile document.
+- `game.bodega.bindSelectedTiles(shopId)` — Bind currently selected canvas Tiles to a Bodega.
+- `game.bodega.unbindSelectedTiles(shopId)` — Unbind currently selected canvas Tiles from a Bodega.
+- `game.bodega.unbindTileUuid(shopId, tileUuid)` — Unlink a single Tile UUID from a Bodega (including missing/deleted Tiles).
+- `game.bodega.pruneMissingTiles(shopId)` — Remove all deleted/missing Tile UUIDs from a specific Bodega.
+- `game.bodega.createTileHelperMacro()` — Create or update the `Bodega — Open Bound Tile` Script Macro.
+- `game.bodega.openVendorToken(token)` — Resolve and open a Bodega from a bound vendor Token.
+- `game.bodega.resolveVendorToken(token)` / `resolveVendorTokenSync(token)` — Inspect which Bodega a vendor Token resolves to (specific Token first, then Actor-wide).
+- `game.bodega.playerVendorInteractionMode()` — Read the configured player vendor modifier-click mode.
+- `game.bodega.rebindVendorInteraction()` — Rebind the canvas pointer listener for player vendor clicks.
 
-## Vendor Token / Actor HUD binding (v2.3.6–v2.3.13)
+### Dynamic Inventory & Database
+- `await game.bodega.generateDynamicStock(shopId, replace)` — Generate Dynamic stock for a Bodega (`replace = true` clears previous Dynamic rows).
+- `await game.bodega.runCustomerCycle(shopId)` — Simulate one NPC customer traffic cycle.
+- `await game.bodega.restockNow(shopId)` — Trigger an immediate restock for a Bodega.
+- `await game.bodega.processDynamicInventory()` — Process all due calendar traffic and restocks across Dynamic Bodegas.
+- `await game.bodega.loadAll()` / `await game.bodega.saveAll(db)` — Read or persist the normalized `bodega.db` world database.
+- `game.bodega.bind()` — Manually ensure the `module.bodega` socket bridge is bound.
 
-Bodegas can now be opened directly from an NPC vendor's normal Foundry Token HUD. Open **Edit Bodega → Vendor Token / Actor HUD Binding** and use either binding mode:
-
-- **Actor-wide Vendor** — drop an Actor or Token. Every Token using that Actor resolves to this Bodega. This is useful for a persistent Fixer or shopkeeper who appears on multiple Scenes.
-- **Specific Token Override** — drop a Token. Only that exact Token on that Scene resolves to this Bodega. Exact Token bindings take priority over Actor-wide bindings, which is useful for Night Markets and one-off booths.
-
-As of v2.3.13, the Specific Token area also includes **Bind Selected Token**. Foundry v12 can report a Canvas Token drag to an HTML dialog using an Actor-shaped payload, so Bodega now accepts the common Token payload variants and can resolve a matching single controlled Token. If drag/drop is still awkward, select exactly one placed NPC Token on the current Scene and click **Bind Selected Token**; this stores that exact Scene Token, not merely its Actor.
-
-When a bound vendor's Token HUD is rendered, Bodega adds an **Open Bodega** storefront control for the GM. Opening through the vendor HUD uses the same Bodega shop path as Tiles/macros: serialized purchases, live stock, Preferred Customer pricing, Fixer restrictions, buybacks, dynamic stock, vendor purse/ledger, and package-aware transactions are unchanged.
-
-### Player vendor interaction (v2.3.7–v2.3.8)
-
-Players do **not** need ownership of the vendor NPC. Open **Configure Game Settings → Bodega → Player Vendor Token Interaction** to choose the world-wide gesture used to open a bound vendor:
-
-- **Ctrl/Cmd + Left Click (Recommended)** — default as of v2.3.8.
-- **Shift + Left Click** — optional, but may conflict with Foundry multi-Token selection.
-- **Alt + Left Click** — optional, but may conflict with Token highlighting.
-- **Disabled — GM Token HUD only**.
-
-v2.3.12 hardens that player path further: Bodega now listens primarily on the actual Foundry HTML canvas/board in capture phase and uses visible Token renderer bounds for hit-testing, while retaining the PIXI-stage listener as a fallback. This protects unowned-vendor interaction from Token layers or other modules that stop PIXI propagation. Duplicate-event suppression prevents one Ctrl/Cmd-click from opening the shop twice. **Ctrl/Cmd + Left Click** remains the recommended default because live Foundry validation showed Shift and Alt already serve Token-selection/highlight behaviors. Only the configured gesture over an actual Bodega-bound vendor is consumed; ordinary clicks, modifier-clicks on unrelated Tokens, and modifier-clicks on empty canvas space remain Foundry-owned.
-
-The GM Token HUD storefront control is always retained regardless of this setting. The setting changes only the extra player interaction path.
-
-The vendor Token is excluded when Bodega chooses the customer Actor. Bodega prefers another controlled customer Token and otherwise falls back to `game.user.character`, so the shopkeeper is not accidentally treated as the buyer. Scene-only restrictions still apply to players.
-
-API helpers:
+### Macro Examples
 
 ```js
-await game.bodega.resolveVendorToken(token);
-await game.bodega.openVendorToken(token);
-```
+// Open a specific Bodega directly
+return game.bodega.openShop("your-shop-id");
 
-Tile binding remains fully supported; a world can freely mix Tiles, vendor Tokens, and direct macro/API storefronts.
+// Compatibility launcher syntax
+return game.bodega.launch({ id: "your-shop-id" });
 
-## Preferred Customer discounts (v2.3.5)
-
-A GM can reward specific characters with a shop-specific purchase discount without changing their Role. Open **Edit Bodega → Buyback / Vendor Cash**, then drag a PC Actor or Token into **Preferred Customer Discounts** and set that character's percentage.
-
-- The discount is stored on that Bodega only.
-- It applies to purchases regardless of the character's Role.
-- It does **not** grant a non-Fixer access to Fixer-only inventory or bypass an item's minimum Operator Rank.
-- If a qualifying Fixer also has a Preferred Customer discount, the better eligible discount wins; the two discounts do not stack.
-- Final pricing is recalculated by the GM-authoritative serialized purchase processor, not trusted from the player UI.
-
-The player shop displays a **Preferred Customer** banner and shows the list price crossed out when the relationship discount is active.
-
-## Tile binding (v2.2.0)
-
-Each Bodega entry now shows its direct tile script and has **Bind Selected** / **Unbind Selected** controls. Select one or more Foundry Tiles as GM, then use the buttons on that Bodega entry.
-
-For bound tiles, create/update the helper macro from the Manager:
-
-```js
+// Universal Monk's Active Tile Triggers helper (auto-generated by Tile Helper)
 return game.bodega.openBoundTile({
   args: typeof args === "undefined" ? null : args,
   tile: typeof tile === "undefined" ? null : tile,
@@ -167,117 +157,19 @@ return game.bodega.openBoundTile({
 });
 ```
 
-The direct per-shop script remains supported:
+---
 
-```js
-game.bodega.openShop("your-shop-id")
-```
+## Credits & Asset Notice
 
-## v2.2.0 UI and purse hardening
-
-- Player/admin UI now uses the dark charcoal, cyan, yellow, and high-contrast styling used across the local Night City modules.
-- Vendor portraits are intentionally 144px square in player view.
-- Dialog body IDs are always CSS-safe, fixing the intermittent player-only giant-avatar/unreadable-text bug caused when `randomID()` began with a digit.
-- Scoped dialog CSS is retained through Foundry's close animation, preventing the vendor portrait from flashing at its natural image size after Close.
-- Buybacks are serialized per shop and ledger debits refuse to cross below 0 eb.
-
-### v2.2.1 Macro icon
-The module packages `assets/bodega.webp` and uses it for the `Bodega™ — Open Bound Tile` helper macro. Running **Create / Update Tile Helper** will also replace the old helper icon with the packaged Bodega WEBP.
-
-
-## Dynamic inventory (v2.3.0)
-
-Each Bodega can now remain fully **Static** or opt into a **Dynamic Inventory** simulation driven by Simple Calendar. The simulation deliberately separates stock into three classes:
-
-- **Static** — existing/manual GM stock. Never changed by background customers or deliveries.
-- **Dynamic** — generated stock. NPC customers can reduce it and daily deliveries can replenish/rotate it.
-- **Trade-In** — items bought from PCs. Protected from the background simulation.
-
-### Default cadence
-
-A newly enabled Dynamic Bodega defaults to:
-
-- 5–10 generated Dynamic products.
-- 1–6 units per generated product.
-- 2–3 randomized NPC customer cycles per in-game day.
-- One daily restock at 06:00 Simple Calendar time.
-- **Rotate & Refill** restocking.
-
-NPC customer traffic only removes stock. Restocking is the only background process that can replenish Dynamic items.
-
-### Dynamic sources
-
-Open a Bodega's editor and choose one of:
-
-- **RollTable** — UUID, world name, or `pack::table name`; multiple references can be separated by commas/new lines. Nested RollTables are supported.
-- **Compendium Pack** — one or more Item pack keys.
-- **Curated List** — drag Item documents into the curated list or add by name.
-
-The editor includes **Test Source**, **Generate Stock**, **Run Customer Cycle**, and **Restock Now** controls for live validation without advancing the calendar.
-
-### Daily restock behavior
-
-- **Rotate & Refill** removes sold-out Dynamic products, may rotate very low-stock products, refills surviving Dynamic rows, then draws replacements until the configured product target is reached.
-- **Refill Shelves** keeps the same Dynamic products, restores their quantities, and only draws more if the shelf is below its target product count.
-
-### Time skips and multiple GMs
-
-Long Simple Calendar jumps do not replay days of events one-by-one. Bodega collapses skipped deliveries to the latest relevant restock and resolves only the customer activity that still matters to the current shelf state. Calendar processing runs only on Simple Calendar's primary GM when available (with Foundry's active GM as the fallback).
-
-### Dynamic API
-
-```js
-await game.bodega.generateDynamicStock("your-shop-id", true);
-await game.bodega.runCustomerCycle("your-shop-id");
-await game.bodega.restockNow("your-shop-id");
-await game.bodega.processDynamicInventory();
-```
-
-Simple Calendar is recommended for automatic timing; the editor's manual test buttons still work without it.
-
-## v2.3.1 UI / source cleanup
-
-- Static Bodega Compendium and RollTable overrides now accept multiple references separated by commas, semicolons, or new lines.
-- Default source fields in Bodega Options also accept multiple Item packs and RollTables.
-- Added an optional automatic Fixer-only price gate with a configurable eurobuck threshold (default 500 eb). Automatically applied locks are tracked independently from manual Fixer-only flags.
-- Dynamic Stock Source and Daily Restock Behavior selectors have fixed readable widths.
-- The Curated List search/drop controls are now labeled and shown only when **Curated List** is the selected Dynamic Stock Source.
-- Restyled GM dialogs with a dark Choom Trade/Vendit-inspired Foundry window chrome instead of the grey host background.
-- Tightened Bodega Manager toolbar/card actions and moved Tile scripts into a dedicated full-width strip so long IDs cannot bleed into the button area.
-
-## v2.3.2 live transaction notes
-Player purchases are processed by the active GM through a per-Bodega serialized transaction queue. Open player shop windows receive committed stock quantities immediately, including Sold Out state. The curated Dynamic Item search now uses a bounded scrollable result panel rather than a static text-only search field.
-
-## Package-aware buybacks
-Cyberpunk RED uses stack quantities such as `system.amount: 10` for many market packages. Bodega stores the original market package size on newly stocked/purchased Items and resolves compendium source metadata for existing Actor Items. Buyback offers are prorated by the number of individual units sold, then rounded down once to whole eurobucks. Example: a 10-round 100eb ammunition package at a 50% buyback rate is worth 50eb for all 10 rounds, 25eb for 5 rounds, and 5eb for 1 round. Very cheap partial quantities can be worth less than 1eb; sell more units at once to receive a whole-eb offer.
-
-Bodega quantity on the shop side remains package/item quantity. Buying two 10-round packages delivers 20 rounds to the Actor. Grenades and rockets whose source amount is 1 remain single-unit purchases.
-
-## v2.3.4–v2.3.11 unverified package safeguard and GM review
-Bodega will never use an Actor's **current remaining stack quantity** as proof of the original market package size. For stackable non-ammo Items, automatic buyback is allowed when the package can be verified from Bodega market-package metadata or a resolvable source Item (including compendium/core/duplicate source UUIDs). If a stacked Gear/Drug/etc. has no trustworthy package provenance, the player UI shows **GM REVIEW REQUIRED**. This prevents, for example, one remaining cigarette from an unknown 20-pack being valued as an entire market pack.
-
-As of v2.3.9, **GM Review is actionable** rather than a dead-end safety label. v2.3.10 refines that review window into a wider, resizable two-column layout with a responsive narrow-screen fallback. v2.3.11 makes the approval control explicitly interactive even when required package data is missing: clicking it focuses/highlights the missing field and explains what the GM must enter instead of silently doing nothing. The player selects how many units they want to sell and clicks **GM Review**. The active GM receives a Bodega-styled review dialog and must explicitly enter the original **units per market package** while verifying the package's market price. The dialog previews the exact buyback and refuses approval if it would be worth less than 1eb or exceed the vendor's current cash.
-
-An approved review uses the normal serialized GM-authoritative buyback transaction. By default the reviewed package definition is stamped onto any remaining Actor stack, so later partial sales can be valued automatically. Cancelling or closing the GM review moves no inventory and no eurobucks; an open review stays pending until the GM makes a decision. Players cannot supply or spoof the trusted package override themselves; only the active GM review dialog can create it.
-
-Atomic Items with no stack field remain ordinary single items. CPR ammo keeps the established conservative fallback rules when source metadata is missing: grenade/rocket 1, battery 8 (or an explicit description count), other standard ammo 10.
-
-## Credits and Asset Notice (bodega.webp)
-
-Created by Lt Atlas for Cyberpunk RED on Foundry VTT, with development assistance from AI.
+Created by **Lt Atlas** for Cyberpunk RED on Foundry VTT, with development assistance from AI. Converted from the legacy Bodega Manager v2.0.3 / v2.0.3c community macros originally shared in the Cyberpunk RED Foundry VTT Discord.
 
 This project is unofficial fan tooling and is not affiliated with R. Talsorian Games, Foundry Gaming LLC, or CD PROJEKT RED.
 
-The bundled bodega asset is derived from: SVG Repo Store vector and SVG Repo Shopping Cart vector. Attribution and the license text are also included in THIRD_PARTY_NOTICES.md.
+The bundled `assets/bodega.webp` icon is a human-modified storefront + shopping-cart derivative built from CC0 vectors on SVG Repo:
+- **Store** — SVG Repo (**CC0 License**)
+- **Shopping Cart** — SVG Repo (**CC0 License**)
 
-As of **v2.3.14**, the packaged `assets/bodega.webp` icon uses a human modified **storefront + shopping-cart hybrid** created for Bodega to better match the visual language used by the Cyberpunk RED core compendium and related local modules.
-
-Source vectors used for the derivative icon:
-
-- **Store** — SVG Repo, **CC0 License**
-- **Shopping Cart** — SVG Repo, **CC0 License**
-
-The final `bodega.webp` icon bundled in this module is a remixed/edited derivative prepared for Bodega and may be recolored or further refined as needed for future releases.
+Full attribution and license details are included in `THIRD_PARTY_NOTICES.md`.
 
 ## Legal / Homebrew Content Policy
 
