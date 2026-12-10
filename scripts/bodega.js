@@ -1,7 +1,7 @@
 /**
- * Bodega™ Persistent Shops — Foundry VTT Module v2.4.2
+ * Bodega Persistent Shops — Foundry VTT Module v2.4.3
  *
- * Ported from the Bodega™ v2.0.3 / v2.0.3c macros for Foundry VTT 12.
+ * Ported from the Bodega v2.0.3 / v2.0.3c macros for Foundry VTT 12.
  * Keeps the existing world setting namespace (bodega.db) so configured shops migrate in place.
  */
 
@@ -9,7 +9,7 @@
 "use strict";
 
 const MODULE_ID = "bodega";
-const MODULE_VERSION = "2.4.2";
+const MODULE_VERSION = "2.4.3";
 const SOCKET = `module.${MODULE_ID}`;
 let isGM = false;
 let sceneId = null;
@@ -381,6 +381,79 @@ function makeUiId(kind="ui"){
   return `bodega-${kind}-${makeId()}`;
 }
 
+function openImagePopout(src, title="Portrait", accent="#00FFF7"){
+  if (!src) return null;
+  const safeSrc = previewImagePath(src);
+  const label = String(title || "Vendor Portrait").trim() || "Vendor Portrait";
+  const bodyId = makeUiId("portrait");
+  const style = document.createElement("style");
+  style.textContent = makeAdminCSS(accent, bodyId) + `
+    .dialog-host-${bodyId}{ width:min(520px, 92vw) !important; max-width:92vw !important; }
+    #${bodyId} .wrap{ min-width:0 !important; gap:10px; align-items:center; }
+    #${bodyId} .portrait-frame{
+      width:100%; display:flex; align-items:center; justify-content:center;
+      background:var(--bg-deep); border:1px solid var(--line); border-left:3px solid var(--yellow);
+      border-radius:2px; padding:10px;
+    }
+    #${bodyId} .portrait-frame img{
+      display:block; max-width:100%; max-height:62vh; width:auto; height:auto;
+      object-fit:contain; border:1px solid var(--accent); border-radius:2px; background:var(--bg-deep);
+    }
+    #${bodyId} .portrait-caption{
+      width:100%; padding:8px 12px; background:var(--panel); border:1px solid var(--line);
+      border-left:3px solid var(--accent); border-radius:2px; text-align:center;
+    }
+    #${bodyId} .portrait-caption b{ display:block; color:var(--yellow); font-size:16px; letter-spacing:.04em; overflow-wrap:anywhere; }
+    #${bodyId} .portrait-caption span{ display:block; margin-top:2px; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.1em; }
+  `;
+  const content = `
+    <div id="${bodyId}">
+      <div class="wrap">
+        <div class="portrait-frame">
+          <img src="${esc(safeSrc)}" alt="${esc(label)}">
+        </div>
+        <div class="portrait-caption">
+          <b>${esc(label)}</b>
+          <span>Read-Only Vendor Portrait</span>
+        </div>
+      </div>
+    </div>`;
+  return openBodegaDialog({
+    title: label,
+    content,
+    bodyId,
+    accent,
+    style,
+    width: 520,
+    resizable: true,
+    autosize: false
+  });
+}
+
+async function copyTextToClipboard(text, label="Script"){
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return ui.notifications.info(`${label} copied to clipboard.`);
+    }
+  } catch {}
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    return ui.notifications.info(`${label} copied to clipboard.`);
+  } catch {
+    return ui.notifications.warn(`Could not copy automatically. Script: ${text}`);
+  }
+}
+
+
+
 // Foundry may keep a closing Dialog in the DOM briefly for its close animation.
 // Keep the scoped skin alive through that animation so large source avatars never flash at natural size.
 function cleanupDialogVisuals(style, observer=null){
@@ -407,7 +480,7 @@ function openBodegaDialog({
   let observer = null;
   let closed = false;
   const hostClass = `dialog-host-${bodyId}`;
-  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  const DialogV2 = Number(game.release?.generation ?? 12) >= 13 ? foundry?.applications?.api?.DialogV2 : null;
 
   const guardButtons = (root) => {
     for (const btn of root.querySelectorAll("button:not([type])")) btn.type = "button";
@@ -458,8 +531,9 @@ function openBodegaDialog({
         action: "save",
         label: "Save",
         callback: async (event, button, dialog) => {
-          const root = dialog.element?.querySelector(`#${bodyId}`);
-          if (root) return onSave(root, dialog.element);
+          const host = dialog?.element ?? dialog ?? dlg.element;
+          const root = host?.querySelector?.(`#${bodyId}`);
+          if (root) return onSave(root, host);
         }
       });
     }
@@ -513,7 +587,7 @@ function openBodegaDialog({
 }
 
 async function confirmBodegaAction({title, content}){
-  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  const DialogV2 = Number(game.release?.generation ?? 12) >= 13 ? foundry?.applications?.api?.DialogV2 : null;
   if (DialogV2?.confirm){
     return !!(await DialogV2.confirm({
       window: {title},
@@ -692,7 +766,7 @@ async function openGMReviewBuyback(payload, localResultCallback=null){
   </div>`;
 
   openBodegaDialog({
-    title:`Bodega™ — Review ${item.name}`,
+    title:`Bodega — Review ${item.name}`,
     content,
     bodyId,
     accent,
@@ -1727,31 +1801,81 @@ function updateOpenShopStock(shopId, itemKey, stockClass, qty){
   }
 }
 
+function bodegaThemeTokens(accent="#00FFF7"){
+  const is2045 = String(accent).toUpperCase() === "#E64539";
+  return is2045
+    ? {
+        is2045: true,
+        accent: "#888888",
+        yellow: "#E64539",
+        badgeText: "#B4BABE",
+        badgeBorder: "#888888",
+        hover: "#FFFFFF",
+        bg: "#0F1519",
+        bgDeep: "#0B1013",
+        panel: "#1B1F21",
+        panel2: "#23282B",
+        text: "#E7EDEF",
+        muted: "#A6ADB1",
+        line: "#3A4145",
+        grid: "rgba(255, 255, 255, 0.032)",
+        bannerBg: "#E64539",
+        bannerText: "#0D1113"
+      }
+    : {
+        is2045: false,
+        accent: "#00E2FF",
+        yellow: "#F8EC32",
+        badgeText: "#00E2FF",
+        badgeBorder: "#00E2FF",
+        hover: "#FFFFFF",
+        bg: "#0F1519",
+        bgDeep: "#0B1013",
+        panel: "#151B1F",
+        panel2: "#1A2329",
+        text: "#E7EDEF",
+        muted: "#B8C3C8",
+        line: "#34464E",
+        grid: "rgba(0, 226, 255, 0.035)",
+        bannerBg: "#F8EC32",
+        bannerText: "#0D1113"
+      };
+}
+
 function makeAdminCSS(accent="#00FFF7", bodyId){
-  const highlight = String(accent).toUpperCase() === "#E64539" ? accent : "#f2d64b";
+  const t = bodegaThemeTokens(accent);
   return `
-.dialog-host-${bodyId}, #${bodyId}{ --accent:${accent}; --yellow:${highlight}; --hover:#fff0a0; --bg:#080c0f; --panel:#10171d; --text:#edfaff; --muted:#8fb8c2; color:var(--text); }
+.dialog-host-${bodyId}, #${bodyId}{
+  --accent:${t.accent}; --yellow:${t.yellow}; --hover:${t.hover};
+  --bg:${t.bg}; --bg-deep:${t.bgDeep}; --panel:${t.panel}; --panel2:${t.panel2};
+  --text:${t.text}; --muted:${t.muted}; --line:${t.line};
+  --banner-bg:${t.bannerBg}; --banner-text:${t.bannerText};
+  color:var(--text); font-family:Arial, Helvetica, sans-serif;
+}
 .dialog-host-${bodyId}{
-  background:var(--bg) !important;
+  background:var(--bg-deep) !important;
   max-height:min(900px, calc(100vh - 24px)) !important;
   display:flex !important; flex-direction:column !important;
+  border:1px solid var(--line) !important;
 }
 .dialog-host-${bodyId} .window-header{
   flex:0 0 auto !important;
-  background:#080c0f !important; color:var(--text) !important;
-  border:1px solid var(--accent); border-top:3px solid var(--yellow); border-bottom:0;
-  border-radius:10px 10px 0 0; box-shadow:0 0 14px rgba(0,0,0,.45);
+  background:var(--bg-deep) !important; color:var(--text) !important;
+  border:1px solid var(--line); border-top:3px solid var(--yellow); border-bottom:1px solid var(--line);
+  border-radius:4px 4px 0 0; box-shadow:0 2px 12px rgba(0,0,0,.45);
 }
 .dialog-host-${bodyId} .window-title,
 .dialog-host-${bodyId} .window-header .close,
-.dialog-host-${bodyId} .window-header .popout{ color:var(--text) !important; }
+.dialog-host-${bodyId} .window-header .popout{ color:var(--text) !important; font-weight:800; }
 .dialog-host-${bodyId} .window-content{
   display:flex !important; flex-direction:column !important;
   flex:1 1 auto !important; min-height:0 !important; overflow:hidden !important;
-  background-color:#080c0f !important; color:var(--text) !important;
-  background-image:radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px),radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px),linear-gradient(#080c0f,#080c0f) !important;
-  background-size:24px 24px,24px 24px,auto !important; background-position:0 0,12px 12px,0 0 !important;
-  border-left:1px solid var(--accent); border-right:1px solid var(--accent); padding:8px 10px !important;
+  background-color:var(--bg) !important; color:var(--text) !important;
+  background-image:
+    linear-gradient(${t.grid} 1px, transparent 1px),
+    linear-gradient(90deg, ${t.grid} 1px, transparent 1px) !important;
+  background-size:20px 20px !important;
+  border-left:1px solid var(--line); border-right:1px solid var(--line); padding:10px !important;
 }
 .dialog-host-${bodyId} .dialog-form{
   display:flex !important; flex-direction:column !important;
@@ -1761,54 +1885,143 @@ function makeAdminCSS(accent="#00FFF7", bodyId){
 .dialog-host-${bodyId} .dialog-content{
   flex:1 1 auto !important; min-height:0 !important;
   overflow-y:auto !important; overflow-x:hidden !important;
-  gap:0 !important; margin:0 !important; padding:0 !important;
+  gap:0 !important; margin:0 !important; padding:0 4px 0 0 !important;
+  scrollbar-color:var(--accent) var(--bg-deep); scrollbar-width:thin;
 }
 .dialog-host-${bodyId} .dialog-buttons,
 .dialog-host-${bodyId} .form-footer{
   flex:0 0 auto !important;
-  background:#080c0f !important; border:1px solid var(--accent); border-top:1px solid rgba(255,255,255,.08);
-  border-radius:0 0 10px 10px; padding:7px 10px !important; margin:0 !important;
+  background:var(--bg-deep) !important; border:1px solid var(--line); border-top:2px solid var(--yellow);
+  border-radius:0 0 4px 4px; padding:8px 12px !important; margin:0 !important;
 }
 .dialog-host-${bodyId} form{ background:transparent !important; }
 #${bodyId}{ color:var(--text); }
 #${bodyId}, #${bodyId} *{ box-sizing:border-box; }
-#${bodyId} .wrap{ background:linear-gradient(180deg,#0d1318 0,#080c0f 100%); border:1px solid var(--accent); border-top:3px solid var(--yellow); border-radius:8px; padding:12px; color:var(--text); min-width:520px; box-shadow:0 0 18px rgba(0,0,0,.5); }
+#${bodyId} .wrap{ background:transparent; border:0; padding:2px; color:var(--text); min-width:520px; display:flex; flex-direction:column; gap:10px; }
 #${bodyId} .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#${bodyId} .title{font-size:20px;font-weight:900;margin:0 0 4px;color:var(--yellow);letter-spacing:.5px;text-transform:uppercase}
-#${bodyId} .muted{font-size:14px;color:var(--muted);opacity:1}
-#${bodyId} .stock-badge{display:inline-block;border:1px solid var(--accent);border-radius:999px;padding:1px 7px;font-size:10px;font-weight:900;letter-spacing:.35px;text-transform:uppercase;color:var(--text);background:#071015;margin-left:5px;}
+#${bodyId} .ct-banner{
+  display:flex; align-items:center; justify-content:space-between;
+  min-height:60px; padding:10px 16px;
+  color:var(--banner-text); background:var(--banner-bg);
+  clip-path:polygon(0 0, 100% 0, 100% 72%, 97% 100%, 0 100%);
+}
+#${bodyId} .ct-banner .kicker{ display:block; font-size:10px; font-weight:800; letter-spacing:.18em; opacity:.85; text-transform:uppercase; }
+#${bodyId} .ct-banner h2{ margin:2px 0 0; color:var(--banner-text); font-family:Arial, Helvetica, sans-serif !important; font-size:22px; line-height:1.05; font-weight:900; letter-spacing:.04em; text-transform:uppercase; border:0; }
+#${bodyId} .ct-banner > i{ font-size:28px; opacity:.9; }
+#${bodyId} .title{font-size:20px;font-weight:900;margin:0 0 4px;color:var(--yellow);letter-spacing:.06em;text-transform:uppercase}
+#${bodyId} .muted{font-size:12.5px;color:var(--muted);opacity:1;line-height:1.35}
+#${bodyId} .stock-badge{display:inline-block;border:1px solid ${t.badgeBorder};border-radius:2px;padding:1px 6px;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:${t.badgeText};background:var(--bg-deep);margin-left:5px;}
 #${bodyId} .stock-badge.dynamic{border-color:var(--yellow);color:var(--yellow);}
 #${bodyId} .stock-badge.tradein{border-color:#ff9f43;color:#ffd7a8;}
+#${bodyId} .stock-badge.missing{border-color:#ff5b6e;color:#ff8a98;background:rgba(255,91,110,.12);}
 #${bodyId} label, #${bodyId} fieldset{ color:var(--text); }
-#${bodyId} legend{ color:var(--yellow); font-weight:800; }
-#${bodyId} code, #${bodyId} .tile-script code{ color:var(--yellow); background:#05080a; border:1px solid rgba(242,214,75,.35); border-radius:4px; padding:2px 5px; user-select:text; }
-#${bodyId} .tile-script{ margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,.08); font-size:12px; color:var(--muted); min-width:0; max-width:100%; overflow-wrap:anywhere; }
+#${bodyId} fieldset{ border:1px solid var(--line) !important; border-left:3px solid var(--accent) !important; border-radius:2px !important; background:var(--panel); padding:10px !important; }
+#${bodyId} legend{ color:var(--yellow); font-weight:800; font-size:12px; letter-spacing:.1em; text-transform:uppercase; padding:0 6px; }
+#${bodyId} code, #${bodyId} .tile-script code{ color:var(--yellow); background:var(--bg-deep); border:1px solid var(--line); border-radius:2px; padding:2px 5px; user-select:text; }
+#${bodyId} .tile-script{ margin-top:6px; padding-top:6px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); min-width:0; max-width:100%; overflow-wrap:anywhere; }
 #${bodyId} .tile-script code{ display:inline-block; max-width:100%; white-space:normal; word-break:break-all; vertical-align:middle; }
-#${bodyId} .manager-toolbar{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:2px; }
-#${bodyId} .manager-card-head{ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:start; }
-#${bodyId} .manager-summary{ min-width:0; line-height:1.35; }
-#${bodyId} .manager-actions{ display:grid; grid-template-columns:repeat(2, minmax(118px, auto)); gap:6px; align-items:start; }
-#${bodyId} .manager-actions .btn{ min-width:118px; height:34px; padding:5px 9px; white-space:nowrap; }
-@media (max-width:800px){ #${bodyId} .manager-card-head{ grid-template-columns:1fr; } #${bodyId} .manager-actions{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
-#${bodyId} .btn{ background:#0b1217; color:var(--text); border:1px solid var(--accent); border-radius:6px; padding:6px 10px; min-height:32px; line-height:1.15; font-weight:800; cursor:pointer; flex:0 0 auto; width:auto; min-width:0; }
-#${bodyId} .btn:hover{ color:var(--yellow); border-color:var(--yellow); box-shadow:0 0 10px color-mix(in srgb,var(--accent) 35%,transparent); }
-#${bodyId} input, #${bodyId} select, #${bodyId} textarea{ background:#070b0e !important; color:var(--text) !important; border:1px solid var(--accent); border-radius:5px; padding:8px; caret-color:var(--yellow); }
+
+#${bodyId} .manager-toolbar{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+#${bodyId} .manager-filter-bar{
+  display:flex; flex-direction:column; gap:7px; padding:9px 10px;
+  background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:2px;
+}
+#${bodyId} .manager-search-row{ display:flex; gap:8px; align-items:center; }
+#${bodyId} .manager-search-wrap{ position:relative; flex:1 1 240px; min-width:180px; }
+#${bodyId} .manager-search-wrap > i{ position:absolute; top:10px; left:10px; color:var(--accent); pointer-events:none; }
+#${bodyId} .manager-search{ width:100%; padding-left:30px !important; height:34px; }
+#${bodyId} .manager-count{ font-size:11px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; white-space:nowrap; }
+#${bodyId} .filter-chips{ display:flex; gap:5px; flex-wrap:wrap; }
+#${bodyId} .filter-chip{
+  width:auto !important; flex:0 0 auto; height:28px; min-height:28px; padding:0 10px; font-size:11px; font-weight:800;
+  text-transform:uppercase; letter-spacing:.06em; cursor:pointer;
+  color:var(--text); background:var(--bg-deep); border:1px solid var(--line); border-bottom:2px solid var(--accent);
+  clip-path:polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+#${bodyId} .filter-chip.active{ color:var(--banner-text) !important; background:var(--yellow) !important; border-color:var(--yellow) !important; border-bottom-color:var(--bg-deep) !important; }
+#${bodyId} .filter-chip:hover{ color:var(--bg-deep) !important; background:var(--accent) !important; border-color:var(--accent) !important; }
+#${bodyId} .scene-group{ border:1px solid var(--line); border-radius:2px; background:rgba(0,0,0,.18); }
+#${bodyId} .scene-group > summary{
+  list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:7px 10px; background:var(--panel2); border-bottom:1px solid var(--line);
+  color:var(--yellow); font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
+  user-select:none;
+}
+#${bodyId} .scene-group > summary::-webkit-details-marker{ display:none; }
+#${bodyId} .scene-group > summary .scene-caret{ color:var(--accent); margin-right:6px; transition:transform .15s; display:inline-block; }
+#${bodyId} .scene-group[open] > summary .scene-caret{ transform:rotate(90deg); }
+#${bodyId} .scene-group-body{ display:flex; flex-direction:column; gap:6px; padding:7px; }
+#${bodyId} .manager-card{ padding:7px 10px !important; }
+#${bodyId} .manager-card-head{ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center; }
+#${bodyId} .manager-summary{ min-width:0; line-height:1.3; }
+#${bodyId} .manager-summary-title{ display:flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:14px; font-weight:800; color:var(--yellow); }
+#${bodyId} .manager-summary-meta{ font-size:11.5px; color:var(--muted); margin-top:2px; }
+#${bodyId} .manager-actions{ display:flex; gap:5px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+#${bodyId} .manager-actions .btn{ min-height:30px; height:30px; padding:0 9px; font-size:11.5px; white-space:nowrap; }
+#${bodyId} .manager-actions .btn.icon-only{ width:30px; min-width:30px; padding:0; display:inline-grid; place-items:center; }
+@media (max-width:800px){ #${bodyId} .manager-card-head{ grid-template-columns:1fr; } #${bodyId} .manager-actions{ justify-content:flex-start; } }
+
+#${bodyId} .bound-tile-list{ display:flex; flex-direction:column; gap:5px; margin:7px 0; }
+#${bodyId} .bound-tile-row{
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center;
+  padding:6px 8px; border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:2px; background:var(--bg-deep);
+}
+#${bodyId} .bound-tile-row.is-missing{ border-left-color:#ff5b6e; }
+#${bodyId} .bound-tile-copy{ min-width:0; font-size:12px; line-height:1.3; }
+#${bodyId} .bound-tile-copy b{ color:var(--text); }
+#${bodyId} .bound-tile-copy code{ font-size:10.5px; margin-left:4px; }
+
+#${bodyId} .btn{
+  background:var(--panel); color:var(--yellow); border:1px solid var(--line); border-left:2px solid var(--accent);
+  border-radius:2px; padding:6px 11px; min-height:32px; line-height:1.15; font-weight:800; font-size:12px;
+  text-transform:uppercase; letter-spacing:.05em; cursor:pointer; flex:0 0 auto; width:auto !important; min-width:0;
+  clip-path:polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+#${bodyId} .btn:hover:not([disabled]), #${bodyId} .btn:focus:not([disabled]){
+  color:var(--bg-deep) !important; background:var(--accent) !important; border-color:var(--accent) !important;
+  box-shadow:0 0 8px color-mix(in srgb,var(--accent) 40%,transparent);
+}
+#${bodyId} .btn[disabled]{ opacity:.42; cursor:not-allowed; }
+#${bodyId} .btn.danger{ border-left-color:#ff5b6e; color:#ff8a98; }
+#${bodyId} .btn.danger:hover:not([disabled]){ background:#ff5b6e !important; border-color:#ff5b6e !important; color:#120507 !important; }
+#${bodyId} input, #${bodyId} select, #${bodyId} textarea{
+  background:var(--bg-deep) !important; color:var(--text) !important;
+  border:1px solid var(--line) !important; border-radius:2px !important; padding:7px 8px;
+  caret-color:var(--yellow); box-shadow:none !important;
+}
+#${bodyId} input:focus, #${bodyId} select:focus, #${bodyId} textarea:focus{
+  border-color:var(--accent) !important; outline:none !important;
+  box-shadow:0 0 0 1px var(--accent) !important;
+}
 #${bodyId} textarea{ width:100%; min-height:62px; resize:vertical; }
-#${bodyId} select{ appearance:auto; height:auto !important; min-height:0 !important; line-height:normal !important; padding:8px !important; text-indent:0 !important; vertical-align:middle; }
+#${bodyId} select{ appearance:auto; height:auto !important; min-height:34px !important; line-height:normal !important; padding:6px 8px !important; text-indent:0 !important; vertical-align:middle; }
 #${bodyId} .wrap.edit .dyn-source{ width:220px !important; min-width:220px !important; max-width:220px; }
 #${bodyId} .wrap.edit .dyn-restock-mode{ width:220px !important; min-width:220px !important; max-width:220px; }
 #${bodyId} .dyn-pool-tools[hidden]{ display:none !important; }
-#${bodyId} .dyn-search-wrap{ position:relative; flex:1 1 320px; min-width:240px; }
-#${bodyId} .dyn-pool-search{ width:100%; }
-#${bodyId} .dyn-search-results{ margin-top:4px; max-height:190px; overflow-y:auto; overflow-x:hidden; border:1px solid var(--accent); border-radius:6px; background:#05090c; padding:4px; scrollbar-width:thin; scrollbar-color:var(--accent) #05090c; }
-#${bodyId} .dyn-search-results[hidden]{ display:none !important; }
-#${bodyId} .dyn-search-hit{ width:100%; min-height:34px; display:grid; grid-template-columns:28px minmax(0,1fr) auto; align-items:center; gap:8px; padding:4px 7px; margin:0 0 3px; background:#0b1217; color:var(--text); border:1px solid rgba(0,255,247,.22); border-radius:4px; text-align:left; cursor:pointer; }
-#${bodyId} .dyn-search-hit:last-child{ margin-bottom:0; }
-#${bodyId} .dyn-search-hit:hover{ border-color:var(--yellow); color:var(--yellow); }
-#${bodyId} .dyn-search-hit img{ width:26px; height:26px; object-fit:cover; border-radius:3px; }
-#${bodyId} .dyn-search-hit .src{ color:var(--muted); font-size:11px; white-space:nowrap; }
-#${bodyId} .dyn-pool-tools [data-dyn-pool]{ max-height:150px; overflow-y:auto; overflow-x:hidden; align-content:flex-start; padding-right:3px; scrollbar-width:thin; scrollbar-color:var(--accent) #05090c; }
-#${bodyId} option{ background:#070b0e; color:var(--text); }
+
+#${bodyId} .dyn-search-wrap, #${bodyId} .quick-search-wrap{ position:relative; flex:1 1 320px; min-width:240px; }
+#${bodyId} .dyn-pool-search, #${bodyId} .v-quick{ width:100%; }
+#${bodyId} .dyn-search-results, #${bodyId} .quick-search-results{
+  margin-top:4px; max-height:240px; overflow-y:auto; overflow-x:hidden;
+  border:1px solid var(--accent); border-radius:2px; background:var(--bg-deep); padding:4px;
+  scrollbar-width:thin; scrollbar-color:var(--accent) var(--bg-deep);
+}
+#${bodyId} .dyn-search-results[hidden], #${bodyId} .quick-search-results[hidden]{ display:none !important; }
+#${bodyId} .search-count-bar{ padding:3px 6px 5px; font-size:10.5px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; border-bottom:1px solid var(--line); margin-bottom:4px; }
+#${bodyId} .dyn-search-hit, #${bodyId} .quick-search-hit{
+  width:100%; min-height:36px; display:grid; grid-template-columns:28px minmax(0,1fr) auto auto;
+  align-items:center; gap:8px; padding:4px 7px; margin:0 0 3px;
+  background:var(--panel); color:var(--text); border:1px solid var(--line); border-left:2px solid var(--yellow);
+  border-radius:2px; text-align:left; cursor:pointer;
+}
+#${bodyId} .dyn-search-hit:last-child, #${bodyId} .quick-search-hit:last-child{ margin-bottom:0; }
+#${bodyId} .dyn-search-hit:hover, #${bodyId} .quick-search-hit:hover{ border-color:var(--accent); background:var(--panel2); color:var(--yellow); }
+#${bodyId} .dyn-search-hit img, #${bodyId} .quick-search-hit img{ width:28px; height:28px; object-fit:cover; border:1px solid var(--line); border-radius:2px; }
+#${bodyId} .dyn-search-hit .hit-name, #${bodyId} .quick-search-hit .hit-name{ font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#${bodyId} .dyn-search-hit .hit-price, #${bodyId} .quick-search-hit .hit-price{ color:var(--yellow); font-weight:800; font-size:11.5px; white-space:nowrap; }
+#${bodyId} .dyn-search-hit .src, #${bodyId} .quick-search-hit .src{ color:var(--accent); font-size:10px; font-weight:800; text-transform:uppercase; white-space:nowrap; padding:1px 5px; border:1px solid var(--line); background:var(--bg-deep); }
+#${bodyId} .dyn-pool-tools [data-dyn-pool]{ max-height:150px; overflow-y:auto; overflow-x:hidden; align-content:flex-start; padding-right:3px; scrollbar-width:thin; scrollbar-color:var(--accent) var(--bg-deep); }
+#${bodyId} option{ background:var(--bg-deep); color:var(--text); }
 #${bodyId} input[type="checkbox"]{
   width:18px !important; height:18px !important; min-height:18px !important;
   flex:0 0 18px; margin:0 !important; padding:0 !important;
@@ -1823,27 +2036,26 @@ function makeAdminCSS(accent="#00FFF7", bodyId){
   box-shadow:0 0 0 1px var(--yellow), 0 0 10px color-mix(in srgb, var(--yellow) 35%, transparent) !important;
 }
 #${bodyId} input[type="number"]{ text-align:right; }
-#${bodyId} .list{ display:flex; flex-direction:column; gap:8px; overflow:visible; padding-right:4px; }
-#${bodyId} .card{ background:var(--panel); border:1px solid var(--accent); border-left:3px solid var(--yellow); border-radius:6px; padding:10px; color:var(--text); }
-/* GM Buyback Review: deliberately wider/cleaner than the generic admin rows. */
-#${bodyId} .buyback-review-wrap{ min-width:0; width:100%; overflow:visible; padding:14px; }
-#${bodyId} .buyback-review-wrap .review-summary{ margin-top:9px; }
+#${bodyId} .list{ display:flex; flex-direction:column; gap:8px; overflow:visible; padding-right:2px; }
+#${bodyId} .card{ background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--yellow); border-radius:2px; padding:10px; color:var(--text); }
+#${bodyId} .buyback-review-wrap{ min-width:0; width:100%; overflow:visible; padding:12px; }
+#${bodyId} .buyback-review-wrap .review-summary{ margin-top:6px; }
 #${bodyId} .review-summary-grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 10px; }
-#${bodyId} .review-stat{ min-width:0; padding:8px 10px; border:1px solid rgba(0,255,247,.22); border-radius:5px; background:#090f13; }
-#${bodyId} .review-stat > span{ display:block; margin-bottom:2px; color:var(--muted); font-size:11px; line-height:1.15; font-weight:800; letter-spacing:.35px; text-transform:uppercase; }
+#${bodyId} .review-stat{ min-width:0; padding:8px 10px; border:1px solid var(--line); border-radius:2px; background:var(--bg-deep); }
+#${bodyId} .review-stat > span{ display:block; margin-bottom:2px; color:var(--muted); font-size:10.5px; line-height:1.15; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
 #${bodyId} .review-stat > b{ display:block; color:var(--text); line-height:1.25; overflow-wrap:anywhere; }
-#${bodyId} .review-package-card{ margin-top:10px; }
+#${bodyId} .review-package-card{ margin-top:8px; }
 #${bodyId} .review-help{ color:var(--muted); line-height:1.4; margin-bottom:12px; }
 #${bodyId} .review-fields{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:end; }
 #${bodyId} .review-field{ display:block; min-width:0; font-weight:700; }
 #${bodyId} .review-field > span{ display:block; margin-bottom:5px; }
-#${bodyId} .review-required{ display:inline-block; margin-left:5px; padding:1px 5px; border:1px solid rgba(255,222,59,.65); border-radius:999px; color:#ffde3b; font-size:9px; line-height:1.25; font-style:normal; font-weight:900; letter-spacing:.4px; text-transform:uppercase; vertical-align:1px; }
+#${bodyId} .review-required{ display:inline-block; margin-left:5px; padding:1px 5px; border:1px solid var(--yellow); border-radius:2px; color:var(--yellow); font-size:9px; line-height:1.25; font-style:normal; font-weight:900; letter-spacing:.06em; text-transform:uppercase; vertical-align:1px; }
 #${bodyId} .review-field input{ display:block; width:100% !important; min-width:0; }
-#${bodyId} .review-field input.review-invalid{ border-color:#ff6b6b !important; box-shadow:0 0 0 1px rgba(255,107,107,.45), 0 0 8px rgba(255,107,107,.18) !important; }
+#${bodyId} .review-field input.review-invalid{ border-color:#ff6b6b !important; box-shadow:0 0 0 1px rgba(255,107,107,.45) !important; }
 #${bodyId} .review-remember{ display:flex; align-items:flex-start; gap:9px; margin-top:12px; line-height:1.3; cursor:pointer; }
 #${bodyId} .review-remember input{ flex:0 0 auto; margin-top:2px; }
 #${bodyId} .review-remember span{ min-width:0; white-space:normal; overflow-wrap:anywhere; }
-#${bodyId} .review-preview{ margin-top:12px; min-height:54px; display:flex; align-items:center; line-height:1.35; border-left-color:var(--accent); background:#081116; }
+#${bodyId} .review-preview{ margin-top:12px; min-height:54px; display:flex; align-items:center; line-height:1.35; border-left-color:var(--accent); background:var(--bg-deep); }
 #${bodyId} .review-actions{ display:flex; justify-content:flex-end; margin-top:12px; }
 #${bodyId} .review-actions .review-approve{ min-width:190px; }
 #${bodyId} .review-actions .review-approve[aria-disabled="true"]{ opacity:.72; }
@@ -1854,17 +2066,18 @@ function makeAdminCSS(accent="#00FFF7", bodyId){
 }
 #${bodyId} .item-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
 #${bodyId} .item-left{ display:flex; align-items:center; gap:10px; min-width:0; }
-#${bodyId} .thumb{ width:50px; height:50px; border-radius:4px; object-fit:cover; }
-#${bodyId} .name{ font-weight:800; color:var(--text) !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#${bodyId} .thumb{ width:44px; height:44px; border-radius:2px; border:1px solid var(--line); object-fit:cover; background:var(--bg-deep); }
+#${bodyId} .name{ font-weight:800; color:var(--yellow) !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #${bodyId} .grid2{ display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center; }
-#${bodyId} .drop{ padding:12px; border:1px dashed var(--accent); border-radius:6px; text-align:center; color:var(--muted); background:#080d11; }
-#${bodyId} .drop.drag{ background:rgba(0,0,0,.6); }
+#${bodyId} .drop{ padding:11px; border:1px dashed var(--accent); border-radius:2px; text-align:center; color:var(--muted); background:var(--bg-deep); }
+#${bodyId} .drop.drag{ background:var(--panel2); border-color:var(--yellow); color:var(--yellow); }
 #${bodyId} .faces{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
-#${bodyId} .face{ width:28px; height:28px; border-radius:50%; border:1px solid var(--accent); object-fit:cover; }
-#${bodyId} .face-chip{ display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border:1px solid var(--accent); border-radius:999px; background:rgba(0,0,0,.4); }
-#${bodyId} .face-chip .x{ font-weight:800; cursor:pointer; }
+#${bodyId} .face{ width:28px; height:28px; border-radius:2px; border:1px solid var(--accent); object-fit:cover; }
+#${bodyId} .face-chip{ display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border:1px solid var(--line); border-left:2px solid var(--accent); border-radius:2px; background:var(--bg-deep); }
+#${bodyId} .face-chip .x{ font-weight:800; cursor:pointer; color:var(--muted); }
+#${bodyId} .face-chip .x:hover{ color:var(--yellow); }
 #${bodyId} .customer-discount-list{ display:flex; flex-direction:column; gap:6px; margin:8px 0; }
-#${bodyId} .customer-discount-row{ display:grid; grid-template-columns:32px minmax(0,1fr) auto 28px; gap:8px; align-items:center; padding:6px 8px; border:1px solid rgba(0,255,247,.32); border-radius:6px; background:#080d11; }
+#${bodyId} .customer-discount-row{ display:grid; grid-template-columns:32px minmax(0,1fr) auto 28px; gap:8px; align-items:center; padding:6px 8px; border:1px solid var(--line); border-left:2px solid var(--accent); border-radius:2px; background:var(--bg-deep); }
 #${bodyId} .customer-discount-row .face{ width:30px; height:30px; }
 #${bodyId} .customer-discount-row .customer-name{ min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:800; }
 #${bodyId} .customer-discount-row .discount-control{ display:flex; align-items:center; gap:5px; white-space:nowrap; }
@@ -1875,292 +2088,226 @@ function makeAdminCSS(accent="#00FFF7", bodyId){
 #${bodyId} .vendor-binding-chip{ max-width:100%; }
 #${bodyId} .vendor-binding-chip .vendor-label{ max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:800; }
 #${bodyId} .vendor-binding-chip .binding-kind{ font-size:9px; padding:1px 5px; margin-left:2px; }
-#${bodyId} .card .del{
-  flex:0 0 auto;
-  width:36px; height:36px; padding:0;
-  display:inline-flex; align-items:center; justify-content:center;
-}
-/* Hard stop for horizontal spill */
+#${bodyId} .card .del{ flex:0 0 auto; width:34px; height:34px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
 #${bodyId} .wrap { overflow-x: hidden; overflow-y: visible; box-sizing: border-box; }
 #${bodyId} .list { overflow-x: hidden; }
-
-/* Make rows able to shrink within the card */
 #${bodyId} .card { max-width: 100%; }
 #${bodyId} .item-row { min-width: 0; }
 #${bodyId} .item-left > div{ min-width:0; }
-#${bodyId} .name { min-width: 0; }
-
-/* Buy controls */
-#${bodyId} .buy-controls .qty-buy{ width:64px; }
-#${bodyId} .buy-controls { flex-wrap: nowrap; }
-
-/* Fixer-Only Min clamp */
-#${bodyId} .price-line{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-
-/* Player view row alignment */
-#${bodyId} .wrap:not(.edit) .item-row{ justify-content:flex-start; }
-#${bodyId} .wrap:not(.edit) .item-row .item-left{ flex:1 1 0; min-width:0; }
-#${bodyId} .buy-controls{ margin-left:auto; display:flex; align-items:center; gap:8px; flex-wrap:nowrap; flex:0 0 auto; min-width:0; max-width:100%; }
-#${bodyId} .wrap:not(.edit) .buy-controls .qty-buy{ width:72px; }
-
-/* Long name knee capper */
-#${bodyId} .name { max-width:48vw; overflow:hidden; text-overflow:ellipsis; }
-
-/* Edit tightening */
+#${bodyId} .name { min-width: 0; max-width:48vw; overflow:hidden; text-overflow:ellipsis; }
 #${bodyId} .wrap.edit .card{ padding:8px }
-#${bodyId} .wrap.edit fieldset{ padding:8px }
 #${bodyId} .wrap.edit .row{ gap:6px }
-#${bodyId} .wrap.edit .item-row{ gap:8px }
-#${bodyId} .wrap.edit .item-left{ gap:8px }
+#${bodyId} .wrap.edit .item-row{ gap:8px; display:grid !important; grid-template-columns:minmax(0,1fr) auto; align-items:start; }
+#${bodyId} .wrap.edit .item-left{ gap:8px; min-width:0; }
 #${bodyId} .wrap.edit .thumb{ width:40px; height:40px }
-#${bodyId} .wrap.edit .name{ font-weight:700; }
+#${bodyId} .wrap.edit .name{ font-weight:700; white-space:normal; word-break:break-word; line-height:1.2; }
 #${bodyId} .wrap.edit input{ padding:6px }
 #${bodyId} .wrap.edit .qty{ width:64px }
-#${bodyId} .wrap.edit .price{ width:50px }
+#${bodyId} .wrap.edit .price{ width:76px }
 #${bodyId} .wrap.edit .fixermin{ width:56px }
 #${bodyId} .wrap.edit label{ gap:4px }
 #${bodyId} .wrap.edit .card .del{ width:32px; height:32px; }
 #${bodyId} .wrap.edit .bb-grid{ gap:8px 10px }
 #${bodyId} .wrap.edit .drop{ padding:10px }
-#${bodyId} .wrap.edit .item-row{ display:grid !important; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:10px; }
-#${bodyId} .wrap.edit .item-left{ min-width:0; }
-#${bodyId} .wrap.edit .name{ white-space:normal; word-break:break-word; line-height:1.15; }
 #${bodyId} .wrap.edit .item-controls{ display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; max-width:460px; }
 @media (max-width: 820px){
   #${bodyId} .wrap.edit .item-row{ grid-template-columns:1fr; }
   #${bodyId} .wrap.edit .item-controls{ justify-content:flex-start; max-width:none; }
 }
-
-/* unify player Buy & Sell button footprints */
-#${bodyId} .card .buy, #${bodyId} .card .sell{ min-width:88px; max-width:150px; height:36px; white-space:nowrap; }
-
-#${bodyId} .shop-header{ display:flex; align-items:center; gap:12px; }
-#${bodyId} .shop-head-center{ flex:1; text-align:center; }
-
-#${bodyId} .faces-large .face-lg{ width:112px; height:112px; border-radius:50%; border:1px solid var(--accent); object-fit:cover; }
-#${bodyId} .face-block{ display:flex; flex-direction:column; align-items:center; gap:4px; min-width:112px; }
-#${bodyId} .face-label{ font-size:16px; line-height:1.1; max-width:132px; text-align:center; opacity:.9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-
-#${bodyId} .buyer-line{ font-size:24px; font-weight:800; }
-#${bodyId} .fixer-tag{ font-size:16px; }
-
-#${bodyId} .price-eb b, #${bodyId} .price-line b{ font-size:16px; font-weight:800; }
-#${bodyId} .price-eb .eb, #${bodyId} .price-line .eb{ font-weight:800; }
-#${bodyId} .price-line del{ opacity:.6; margin-right:6px; }
-#${bodyId} .price-line{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:48vw; }
-
 #${bodyId} .bb-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px 14px; }
 `;
 }
 
 function makePlayerCSS(accent = "#00FFF7", bodyId){
-  const highlight = String(accent).toUpperCase() === "#E64539" ? accent : "#f2d64b";
-  const bg     = "#080c0f";       // Choom Trade-style charcoal
-  const panel  = "#10171d";       // raised card background
-  const text   = "#edfaff";
-  const muted  = "#8fb8c2";
-  const line   = "rgba(0,0,0,.7)";
-
-  // honeycomb like the reference
-  const honeyA = "radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px)";
-  const honeyB = "radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px)";
-
+  const t = bodegaThemeTokens(accent);
   return `
-/* ---------- Bodega skin scope (wins against Foundry theme) ---------- */
 .dialog-host-${bodyId} {
-  --accent:${accent}; --yellow:${highlight}; --bg:${bg}; --panel:${panel}; --muted:${muted}; --text:${text}; --line:${line};
+  --accent:${t.accent}; --yellow:${t.yellow}; --bg:${t.bg}; --bg-deep:${t.bgDeep};
+  --panel:${t.panel}; --panel2:${t.panel2}; --muted:${t.muted}; --text:${t.text}; --line:${t.line};
+  --banner-bg:${t.bannerBg}; --banner-text:${t.bannerText};
   max-height:min(900px, calc(100vh - 24px)) !important;
   display:flex !important;
   flex-direction:column !important;
+  width: 820px !important;
+  max-width: 92vw;
+  font-family:Arial, Helvetica, sans-serif;
 }
-
-/* Kill host theme and draw neon chrome */
 .dialog-host-${bodyId} .window-header{
   flex:0 0 auto !important;
-  background:${bg} !important;
+  background:${t.bgDeep} !important;
   color:var(--text) !important;
-  border:1px solid var(--accent);
+  border:1px solid var(--line);
   border-top:3px solid var(--yellow);
-  border-bottom:0;
-  border-radius:12px 12px 0 0;
-  box-shadow:0 0 0 1px ${bg} inset, 0 0 12px rgba(0,0,0,.35);
+  border-bottom:1px solid var(--line);
+  border-radius:4px 4px 0 0;
 }
-.dialog-host-${bodyId} .window-title{ color:var(--text) !important; font-weight:800; letter-spacing:.2px; }
+.dialog-host-${bodyId} .window-title{ color:var(--text) !important; font-weight:800; letter-spacing:.04em; }
 .dialog-host-${bodyId} .window-content{
   display:flex !important;
   flex-direction:column !important;
   flex:1 1 auto !important;
   min-height:0 !important;
   overflow:hidden !important;
-  background:${bg} !important;
-  border:1px solid var(--accent);
-  border-top:0;
-  border-radius:0 0 12px 12px;
-  padding:8px 10px 10px !important;
+  max-width: none !important;
+  background-color:${t.bg} !important;
+  background-image:
+    linear-gradient(${t.grid} 1px, transparent 1px),
+    linear-gradient(90deg, ${t.grid} 1px, transparent 1px) !important;
+  background-size:20px 20px !important;
+  border-left:1px solid var(--line);
+  border-right:1px solid var(--line);
+  padding:10px !important;
   color:var(--text);
-  /* honeycomb */
-  background-image:${honeyA}, ${honeyB}, linear-gradient(${bg}, ${bg});
-  background-size: 24px 24px, 24px 24px, auto;
-  background-position: 0 0, 12px 12px, 0 0;
-  background-blend-mode: normal;
 }
-
-/* Footer buttons zone */
 .dialog-host-${bodyId} .dialog-form{
-  display:flex !important;
-  flex-direction:column !important;
-  flex:1 1 auto !important;
-  min-height:0 !important;
-  overflow:hidden !important;
+  display:flex !important; flex-direction:column !important;
+  flex:1 1 auto !important; min-height:0 !important; overflow:hidden !important;
   gap:0 !important; margin:0 !important; padding:0 !important;
 }
 .dialog-host-${bodyId} .dialog-content{
-  flex:1 1 auto !important;
-  min-height:0 !important;
-  overflow-y:auto !important;
-  overflow-x:hidden !important;
-  gap:0 !important; margin:0 !important; padding:0 !important;
+  flex:1 1 auto !important; min-height:0 !important;
+  overflow-y:auto !important; overflow-x:hidden !important;
+  gap:0 !important; margin:0 !important; padding:0 4px 0 0 !important;
+  scrollbar-color:var(--accent) var(--bg-deep); scrollbar-width:thin;
 }
 .dialog-host-${bodyId} .dialog-buttons,
 .dialog-host-${bodyId} .form-footer{
   flex:0 0 auto !important;
-  background:${bg} !important;
-  border-top:1px solid rgba(255,255,255,.08);
-  border-radius:0 0 10px 10px;
-  padding:8px 10px;
+  background:${t.bgDeep} !important;
+  border:1px solid var(--line);
+  border-top:2px solid var(--yellow);
+  border-radius:0 0 4px 4px;
+  padding:8px 12px;
   margin:0 !important;
 }
-
-/* ---------- Content layout ---------- */
 #${bodyId}, #${bodyId} *{ box-sizing:border-box; }
-#${bodyId} .stock-badge{ display:inline-block; border:1px solid var(--accent); border-radius:999px; padding:1px 7px; font-size:10px; font-weight:900; letter-spacing:.35px; text-transform:uppercase; margin-left:4px; color:var(--text); background:#071015; }
+#${bodyId} .stock-badge{ display:inline-block; border:1px solid ${t.badgeBorder}; border-radius:2px; padding:1px 6px; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; margin-left:4px; color:${t.badgeText}; background:var(--bg-deep); }
 #${bodyId} .stock-badge.dynamic{ border-color:var(--yellow); color:var(--yellow); }
 #${bodyId} .stock-badge.tradein{ border-color:#ff9f43; color:#ffd7a8; }
-#${bodyId} .wrap{ display:flex; flex-direction:column; gap:14px; color:var(--text) !important; }
-#${bodyId} .title{ font-weight:900; font-size:20px; color:var(--yellow) !important; letter-spacing:.4px; text-transform:uppercase; }
-
-/* make the window itself wider and stop themes from clamping it */
-.dialog-host-${bodyId} {
-  width: 820px !important;       /* <- match the JS width above */
-  max-width: 92vw;               /* still behave on small screens */
+#${bodyId} .wrap{ display:flex; flex-direction:column; gap:12px; color:var(--text) !important; }
+#${bodyId} .title{ font-weight:900; font-size:20px; color:var(--yellow) !important; letter-spacing:.06em; text-transform:uppercase; }
+#${bodyId} .ct-banner{
+  display:flex; align-items:center; justify-content:space-between;
+  min-height:60px; padding:10px 16px;
+  color:var(--banner-text); background:var(--banner-bg);
+  clip-path:polygon(0 0, 100% 0, 100% 72%, 97% 100%, 0 100%);
 }
-.dialog-host-${bodyId} .window-content {
-  max-width: none !important;    /* prevent theme max-widths */
-}
+#${bodyId} .ct-banner .kicker{ display:block; font-size:10px; font-weight:800; letter-spacing:.18em; opacity:.85; text-transform:uppercase; }
+#${bodyId} .ct-banner h2{ margin:2px 0 0; color:var(--banner-text); font-family:Arial, Helvetica, sans-serif !important; font-size:22px; line-height:1.05; font-weight:900; letter-spacing:.04em; text-transform:uppercase; border:0; }
+#${bodyId} .ct-banner > i{ font-size:28px; opacity:.9; }
 
-/* header block */
-#${bodyId} .shop-header{ display:flex; align-items:center; gap:18px; padding:10px; background:linear-gradient(90deg,#0f171d,#0a0f13); border:1px solid var(--accent); border-left:4px solid var(--yellow); border-radius:6px; }
-#${bodyId} .faces{ display:flex; align-items:center; gap:8px; }
-#${bodyId} .face-lg{ width:144px !important; height:144px !important; min-width:144px !important; min-height:144px !important; max-width:144px !important; max-height:144px !important; border-radius:8px; border:2px solid var(--accent); border-top-color:var(--yellow); object-fit:cover !important; display:block; flex:0 0 144px; box-shadow:0 0 14px color-mix(in srgb,var(--accent) 22%,transparent); }
-#${bodyId} .face-block{ flex:0 0 144px; min-width:144px; max-width:160px; }
-#${bodyId} .face-label{ font-size:13px; margin-top:5px; color:var(--yellow); opacity:1; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#${bodyId} .shop-head-center{ flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; }
-#${bodyId} .buyer-line{ font-size:22px; font-weight:900; color:var(--text) !important; }
+#${bodyId} .shop-header{ display:flex; align-items:center; gap:16px; padding:10px 12px; background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--yellow); border-radius:2px; }
+#${bodyId} .faces{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+#${bodyId} .face-block{
+  display:flex; flex-direction:column; align-items:center; flex:0 0 128px; min-width:128px; max-width:152px;
+  padding:4px; margin:0; border:1px solid transparent; border-radius:2px; background:transparent;
+  cursor:pointer; transition:border-color .15s, box-shadow .15s;
+}
+#${bodyId} .face-block:hover, #${bodyId} .face-block:focus-visible{
+  border-color:var(--accent); background:var(--panel2);
+  box-shadow:0 0 0 1px var(--accent), 0 0 10px color-mix(in srgb,var(--accent) 30%,transparent);
+  outline:none;
+}
+#${bodyId} .face-lg{ width:118px !important; height:118px !important; min-width:118px !important; min-height:118px !important; max-width:118px !important; max-height:118px !important; border-radius:2px; border:2px solid var(--accent); border-top-color:var(--yellow); object-fit:cover !important; display:block; }
+#${bodyId} .face-label{ font-size:12.5px; font-weight:800; margin-top:5px; color:var(--yellow); opacity:1; text-align:center; max-width:140px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#${bodyId} .face-hint{ font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; margin-top:2px; }
+#${bodyId} .shop-head-center{ flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0; }
+#${bodyId} .buyer-line{ font-size:21px; font-weight:900; color:var(--text) !important; text-align:center; }
 #${bodyId} .muted{ color:var(--muted) !important; }
 #${bodyId} .eb{ font-weight:800; }
 
-/* list + cards with neon outline */
-#${bodyId} .list{ display:flex; flex-direction:column; gap:10px; }
+#${bodyId} .list{ display:flex; flex-direction:column; gap:7px; }
 #${bodyId} .card{
   background:var(--panel);
-  border:1px solid var(--accent);
+  border:1px solid var(--line);
   border-left:3px solid var(--yellow);
-  border-radius:6px;
-  box-shadow:0 6px 18px rgba(0,0,0,.22);
+  border-radius:2px;
   color:var(--text) !important;
 }
-#${bodyId} .card .title{ font-size:16px; margin:10px 10px 6px; font-weight:800; color:var(--accent); }
-#${bodyId} .item-row{ display:flex; align-items:center; gap:12px; padding:10px; }
+#${bodyId} .card .title{ font-size:15px; margin:10px 10px 6px; font-weight:800; color:var(--yellow); }
+#${bodyId} .item-row{ display:flex; align-items:center; gap:12px; padding:8px 10px; }
 #${bodyId} .item-left{ display:flex; align-items:center; gap:10px; flex:1 1 0; min-width:0; }
-#${bodyId} .thumb{ width:40px; height:40px; object-fit:cover; border-radius:6px; border:1px solid var(--line); background:#222; }
+#${bodyId} .thumb{ width:42px; height:42px; object-fit:cover; border-radius:2px; border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line)); background:var(--bg-deep); }
 #${bodyId} .name{ font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#${bodyId} .inspect-image{border:0;background:transparent;box-shadow:none;padding:0;margin:0;min-width:40px;width:40px;height:40px;flex:0 0 40px;cursor:pointer}
-#${bodyId} button.inspect-name{display:block;text-align:left;border:0;background:transparent;box-shadow:none;padding:0;margin:0;color:var(--text);width:auto;max-width:100%;line-height:1.4;cursor:pointer}
+#${bodyId} .inspect-image{border:0;background:transparent;box-shadow:none;padding:0;margin:0;min-width:42px;width:42px;height:42px;flex:0 0 42px;cursor:pointer}
+#${bodyId} button.inspect-name{display:block;text-align:left;border:0;background:transparent;box-shadow:none;padding:0;margin:0;color:var(--yellow);font-size:13.5px;font-weight:800;width:auto;max-width:100%;line-height:1.35;cursor:pointer}
 #${bodyId} .inspect-name:hover{text-decoration:underline;color:var(--accent)}
 #${bodyId} [data-inspect]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #${bodyId} .price-line{ font-size:12px; color:var(--muted); }
-#${bodyId} .price-line del{ opacity:.5; margin-right:6px; text-decoration-thickness:2px; }
-#${bodyId} .price-line b{ font-size:16px; font-weight:900; color:var(--yellow) !important; }
+#${bodyId} .price-line del{ opacity:.55; margin-right:6px; text-decoration-thickness:2px; }
+#${bodyId} .price-line b{ font-size:15px; font-weight:900; color:var(--text) !important; }
 
-/* exact pill controls: qty + Buy/Sell */
-#${bodyId} .buy-controls{ margin-left:auto; display:flex; align-items:center; gap:10px; }
-/* sell rows use the same right-hand control rail as buy */
-#${bodyId} .sell-controls{
-  margin-left:auto; display:flex; align-items:center; gap:10px;
-}
-#${bodyId} .empty-note .empty-text{
-  text-align:center; font-size:14.5px; padding:10px 12px; color:var(--muted);
-}
-#${bodyId} .qty-label{ font-size:11px; letter-spacing:.4px; }
+#${bodyId} .buy-controls, #${bodyId} .sell-controls{ margin-left:auto; display:flex; align-items:center; gap:8px; }
+#${bodyId} .empty-note .empty-text{ text-align:center; font-size:14px; padding:12px; color:var(--muted); }
+#${bodyId} .qty-label{ font-size:10.5px; font-weight:800; letter-spacing:.08em; display:inline-flex; align-items:center; gap:5px; }
 #${bodyId} input.qty-buy, #${bodyId} input.qty-sell{
-  width:88px; height:36px;
-  background:#070b0e !important;
-  border:1px solid var(--accent);
-  border-radius:5px;
-  color:var(--text) !important;
-  padding:0 10px;
+  width:64px; height:32px;
+  background:var(--bg-deep) !important;
+  border:1px solid var(--line) !important;
+  border-radius:2px;
+  color:var(--yellow) !important;
+  padding:0 6px;
   text-align:center;
   font-weight:800;
   outline:none;
-  box-shadow:0 0 8px rgba(0,0,0,.55) inset;
 }
 #${bodyId} .btn{
-  height:36px; min-width:110px; padding:0 14px;
-  background:#0b1217;
-  border:1px solid var(--accent);
-  border-radius:5px;
-  color:var(--text) !important; font-weight:800;
+  width:auto !important; flex:0 0 auto; height:32px; min-width:96px; padding:0 12px;
+  background:var(--bg-deep);
+  border:1px solid var(--line); border-left:2px solid var(--accent);
+  border-radius:2px;
+  color:var(--yellow) !important; font-weight:800; font-size:11.5px;
+  text-transform:uppercase; letter-spacing:.06em;
+  clip-path:polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+  cursor:pointer;
 }
 #${bodyId} .btn:hover:not([disabled]){
-  color:var(--yellow) !important; border-color:var(--yellow); box-shadow:0 0 12px rgba(39,255,215,.25);
+  color:var(--bg-deep) !important; background:var(--accent) !important; border-color:var(--accent) !important;
 }
-#${bodyId} .btn[disabled]{ opacity:.6; cursor:not-allowed; }
-
-/* “Fixer” tag strip */
+#${bodyId} .btn[disabled]{ opacity:.48; cursor:not-allowed; }
 #${bodyId} .fixer-tag{
-  margin:0 0 4px; padding:8px 10px;
-  border:2px solid var(--accent);
-  border-left-width:6px;
-  border-radius:10px;
-  background:rgba(39,255,215,.06);
+  margin:0; padding:7px 10px;
+  border:1px solid var(--line);
+  border-left:3px solid var(--accent);
+  border-radius:2px;
+  background:var(--panel2);
   font-size:12px;
+  color:var(--text);
 }
-
-/* Sell block looks like a framed section */
-#${bodyId} [data-sell-list] .item-row{ padding:10px; }
+#${bodyId} [data-sell-list] .item-row{ padding:8px 10px; border-top:1px solid var(--line); }
 #${bodyId} .card[data-sell]{ padding-top:6px; }
-
 #${bodyId} input, #${bodyId} select, #${bodyId} button{ font-family:inherit; }
-#${bodyId} input, #${bodyId} select{ background:#070b0e !important; color:var(--text) !important; border-color:var(--accent) !important; }
+#${bodyId} input, #${bodyId} select{ background:var(--bg-deep) !important; color:var(--text) !important; border-color:var(--line) !important; }
 #${bodyId} label{ color:var(--muted) !important; }
 #${bodyId} .item-row b:not(.price-line b){ color:var(--text) !important; }
-
-/* keep Foundry popout header icons visible */
 .dialog-host-${bodyId} .window-header .popout,
 .dialog-host-${bodyId} .window-header .close{ color:var(--text) !important; }
 `;
 }
 
-
 // Footer buttons themed + fixed height
 function forceFooterButtons(app, accent, opts={}){
+  const t = bodegaThemeTokens(accent);
   const minBtnWidth = Number(opts.minBtnWidth ?? 96);
   const btns = app.querySelectorAll(".dialog-buttons .dialog-button, .form-footer button");
   for (const b of btns){
     Object.assign(b.style, {
-      background:"rgba(0,0,0,.5)",
-      color:accent,
-      border:`1px solid ${accent}`,
-      borderRadius:"10px",
-      padding:"6px 12px",
-      fontWeight:"800",
-      fontFamily:"inherit",
-      fontSize:"14px",
-      height:"36px",
-      minHeight:"36px",
-      width:"auto",
-      minWidth:`${minBtnWidth}px`,
-      lineHeight:"1.2"
+      background: t.panel,
+      color: t.yellow,
+      border: `1px solid ${t.line}`,
+      borderLeft: `2px solid ${t.accent}`,
+      borderRadius: "2px",
+      padding: "0 14px",
+      fontWeight: "800",
+      fontFamily: "Arial, Helvetica, sans-serif",
+      fontSize: "12px",
+      textTransform: "uppercase",
+      letterSpacing: "0.08em",
+      height: "34px",
+      minHeight: "34px",
+      width: "auto",
+      minWidth: `${minBtnWidth}px`,
+      lineHeight: "1.2"
     });
   }
 }
@@ -2246,7 +2393,7 @@ function syncAllAutoFixerLocks(db){
 async function findItemByNameFromPack(packKey, name){
   const pack = game.packs.get(packKey);
   if (!pack || pack.documentName!=="Item") return null;
-  const idx = await pack.getIndex({fields:["name","img","system.price","system.price.market"]});
+  const idx = await pack.getIndex({fields:["name","img","system.price"]});
   const hit = idx.find(e=>e.name?.toLowerCase()===name.toLowerCase()) || idx.find(e=>e.name?.toLowerCase().includes(name.toLowerCase()));
   return hit ? await pack.getDocument(hit._id) : null;
 }
@@ -2942,7 +3089,7 @@ async function openOptions(){
   const content = `
   <div id="${bodyId}">
     <div class="wrap edit">
-      <div class="title">Bodega™ Options</div>
+      <div class="title">Bodega Options</div>
       <div class="row" style="flex-direction:column; align-items:stretch">
         <label>Default Compendium Pack Key(s)<br>
           <textarea class="pack" placeholder="package.pack — comma or new line separates multiple">${esc(d.packKey||"")}</textarea>
@@ -2977,7 +3124,7 @@ async function openOptions(){
   </div>`;
 
   openBodegaDialog({
-    title: "Bodega™ Options",
+    title: "Bodega Options",
     content,
     bodyId,
     accent,
@@ -3162,7 +3309,7 @@ function showShopPreview(preview, accent){
     <div class="card preview-description">${sanitizePreviewDescription(preview.description) || '<p class="muted">No description provided.</p>'}</div>
   </div></div>`;
   return openBodegaDialog({
-    title:"Bodega™ — Item Preview",
+    title:"Bodega — Item Preview",
     content,
     bodyId,
     accent,
@@ -3332,6 +3479,54 @@ async function unbindAllShopTiles(shopOrId){
   shop.tileUuids = [];
   return count;
 }
+async function inspectShopBoundTiles(shop){
+  const rows = [];
+  for (const uuid of (shop?.tileUuids || [])){
+    try {
+      const tile = await resolveTileDocument(uuid);
+      const scene = tile?.parent?.documentName === "Scene" ? tile.parent : game.scenes?.get?.(tile?.parent?.id);
+      rows.push({
+        uuid: String(uuid),
+        exists: Boolean(tile?.documentName === "Tile"),
+        tileName: tile?.documentName === "Tile" ? (tile.name || `Tile ${tile.id || ""}`) : "Deleted / Missing Tile",
+        sceneName: scene?.name || "Unknown Scene"
+      });
+    } catch {
+      rows.push({ uuid: String(uuid), exists: false, tileName: "Deleted / Missing Tile", sceneName: "Unknown Scene" });
+    }
+  }
+  return rows;
+}
+async function unbindShopTileUuid(shopOrId, tileUuid){
+  if (!game.user?.isGM) return false;
+  const db = await loadAll();
+  const shopId = typeof shopOrId === "string" ? shopOrId : shopOrId?.id;
+  const shop = db.shops?.[shopId];
+  const uuid = String(tileUuid || "");
+  if (!shop || !uuid) return false;
+  try {
+    const tile = await resolveTileDocument(uuid);
+    if (tile && getTileBinding(tile)?.shopId === shop.id) await tile.unsetFlag(MODULE_ID, TILE_FLAG);
+  } catch {}
+  shop.tileUuids = (shop.tileUuids || []).filter(u => String(u) !== uuid);
+  await saveAll(db);
+  if (typeof shopOrId === "object" && shopOrId) shopOrId.tileUuids = [...shop.tileUuids];
+  return true;
+}
+async function pruneMissingShopTiles(shopOrId){
+  if (!game.user?.isGM) return 0;
+  const db = await loadAll();
+  const shopId = typeof shopOrId === "string" ? shopOrId : shopOrId?.id;
+  const shop = db.shops?.[shopId];
+  if (!shop) return 0;
+  const rows = await inspectShopBoundTiles(shop);
+  const missing = new Set(rows.filter(r => !r.exists).map(r => r.uuid));
+  if (!missing.size) return 0;
+  shop.tileUuids = (shop.tileUuids || []).filter(u => !missing.has(String(u)));
+  await saveAll(db);
+  if (typeof shopOrId === "object" && shopOrId) shopOrId.tileUuids = [...shop.tileUuids];
+  return missing.size;
+}
 async function refreshShopTileBindings(shop, oldId=null){
   for (const uuid of shop?.tileUuids || []){
     const tile = await resolveTileDocument(uuid);
@@ -3349,11 +3544,12 @@ async function openBoundTile(input=null){
 }
 async function createTileHelperMacro(){
   if (!game.user?.isGM) return ui.notifications.warn("Only the GM can create the Bodega Tile helper macro.");
-  const name = "Bodega™ — Open Bound Tile";
+  const name = "Bodega — Open Bound Tile";
+  const legacyName = "Bodega\u2122 — Open Bound Tile";
   const command = `return game.bodega.openBoundTile({\n  args: typeof args === "undefined" ? null : args,\n  tile: typeof tile === "undefined" ? null : tile,\n  token: typeof token === "undefined" ? null : token,\n  actor: typeof actor === "undefined" ? null : actor\n});`;
-  let macro = game.macros.getName(name);
+  let macro = game.macros.getName(name) || game.macros.getName(legacyName);
   if (macro) {
-    await macro.update({type:"script", command, img:"modules/bodega/assets/bodega.webp"});
+    await macro.update({name, type:"script", command, img:"modules/bodega/assets/bodega.webp"});
     ui.notifications.info("Updated the Bodega Tile helper macro.");
   } else {
     macro = await Macro.create({name, type:"script", command, img:"modules/bodega/assets/bodega.webp"});
@@ -3369,62 +3565,164 @@ async function openAdmin() {
   const db = await loadAll();
   const accent = db.era2045 ? "#E64539" : "#00FFF7";
   const style = document.createElement("style"); style.textContent = makeAdminCSS(accent, bodyId);
+  let searchQuery = "";
+  let activeFilter = "all";
+  const currentScene = canvas?.scene?.id || sceneId || "";
+  const currentSceneLabel = canvas?.scene?.name || "Current Scene";
+
+  function shopMatchesFilter(v){
+    const q = searchQuery.trim().toLowerCase();
+    const scName = v.sceneOnly ? (v.sceneName || game.scenes?.get?.(v.sceneId)?.name || v.sceneId || "(scene)") : "Any Scene";
+    if (q){
+      const hay = `${v.name || ""} ${v.id || ""} ${scName}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    const bound = Array.isArray(v.tileUuids) ? v.tileUuids.length : 0;
+    const dyn = normalizeDynamicSettings(v.dynamic);
+    if (activeFilter === "current") return Boolean(v.sceneOnly && currentScene && v.sceneId === currentScene);
+    if (activeFilter === "any") return !v.sceneOnly;
+    if (activeFilter === "dynamic") return !!dyn.enabled;
+    if (activeFilter === "static") return !dyn.enabled;
+    if (activeFilter === "unbound") return bound === 0;
+    return true;
+  }
+
+  function renderCard(v){
+    const sc = v.sceneOnly ? (v.sceneName || game.scenes?.get?.(v.sceneId)?.name || v.sceneId || "(scene)") : "Any Scene";
+    const bound = Array.isArray(v.tileUuids) ? v.tileUuids.length : 0;
+    const dyn = normalizeDynamicSettings(v.dynamic);
+    const managed = (v.items || []).filter(item => item.dynamicManaged).length;
+    const totalItems = (v.items || []).length;
+    const vendorActorCount = normalizeVendorActors(v.vendorActors).length;
+    const vendorTokenCount = normalizeVendorTokens(v.vendorTokens).length;
+    const vendorHud = vendorActorCount || vendorTokenCount ? ` · HUD ${vendorActorCount ? `${vendorActorCount}A` : ""}${vendorActorCount && vendorTokenCount ? "+" : ""}${vendorTokenCount ? `${vendorTokenCount}T` : ""}` : "";
+    const dynBadge = dyn.enabled ? `<span class="stock-badge dynamic">Dynamic · ${managed}</span>` : `<span class="stock-badge">Static · ${totalItems}</span>`;
+    return `<div class="card manager-card" data-id="${esc(v.id)}">
+      <div class="manager-card-head">
+        <div class="manager-summary">
+          <div class="manager-summary-title"><span>${esc(v.name)}</span> ${dynBadge} <span class="muted">#${esc(v.id)}</span></div>
+          <div class="manager-summary-meta">${esc(sc)} · ${bound ? `${bound} Tile${bound===1?"":"s"}` : "Unbound"}${vendorHud} · ${esc(dynamicStatusSummary(v))}</div>
+        </div>
+        <div class="manager-actions">
+          <button class="btn icon-only" data-copy-script="${esc(v.id)}" title="Copy openShop script"><i class="fas fa-copy"></i></button>
+          <button class="btn icon-only" data-bind="${esc(v.id)}" title="Bind selected Tile(s)"><i class="fas fa-link"></i></button>
+          <button class="btn icon-only" data-unbind="${esc(v.id)}" title="Unbind selected Tile(s)"><i class="fas fa-unlink"></i></button>
+          <button class="btn" data-edit="${esc(v.id)}"><i class="fas fa-edit"></i> Edit</button>
+          <button class="btn danger icon-only" data-del="${esc(v.id)}" title="Delete Bodega"><i class="fas fa-trash"></i></button>
+        </div>
+      </div>
+    </div>`;
+  }
 
   function renderList() {
-    const rows = Object.values(db.shops).sort((a,b)=>a.name.localeCompare(b.name)).map(v=>{
-      const sc = v.sceneOnly ? (v.sceneName || v.sceneId || "(scene)") : "Any Scene";
-      const bound = Array.isArray(v.tileUuids) ? v.tileUuids.length : 0;
-      const dyn = normalizeDynamicSettings(v.dynamic);
-      const managed = (v.items || []).filter(item => item.dynamicManaged).length;
-      const vendorActorCount = normalizeVendorActors(v.vendorActors).length;
-      const vendorTokenCount = normalizeVendorTokens(v.vendorTokens).length;
-      const vendorHud = vendorActorCount || vendorTokenCount ? ` · HUD ${vendorActorCount ? `${vendorActorCount} Actor${vendorActorCount===1?"":"s"}` : ""}${vendorActorCount && vendorTokenCount ? " + " : ""}${vendorTokenCount ? `${vendorTokenCount} Token${vendorTokenCount===1?"":"s"}` : ""}` : "";
-      const dynBadge = dyn.enabled ? `<span class="stock-badge dynamic">Dynamic · ${managed}</span>` : `<span class="stock-badge">Static</span>`;
-      return `<div class="card manager-card" data-id="${v.id}">
-        <div class="manager-card-head">
-          <div class="manager-summary"><b>${esc(v.name)}</b> ${dynBadge} <span class="muted">#${esc(v.id)}</span><br><span class="muted">${esc(sc)} · ${bound ? `${bound} Tile${bound===1?"":"s"} bound` : "No Tile binding"}${vendorHud}</span><br><span class="muted">${esc(dynamicStatusSummary(v))}</span></div>
-          <div class="manager-actions">
-            <button class="btn" data-bind="${esc(v.id)}"><i class="fas fa-link"></i> Bind Selected</button>
-            <button class="btn" data-unbind="${esc(v.id)}"><i class="fas fa-unlink"></i> Unbind Selected</button>
-            <button class="btn" data-edit="${esc(v.id)}"><i class="fas fa-edit"></i> Edit</button>
-            <button class="btn" data-del="${esc(v.id)}"><i class="fas fa-trash"></i> Delete</button>
-          </div>
-        </div>
-        <div class="tile-script"><span class="muted">Tile script:</span> <code>game.bodega.openShop("${esc(v.id)}")</code></div>
-      </div>`;
-    }).join("") || `<div class="muted">No Bodegas yet. Click <b>New Bodega</b> to create one.</div>`;
-    return rows;
+    const allShops = Object.values(db.shops || {}).sort((a,b)=>a.name.localeCompare(b.name));
+    if (!allShops.length) return `<div class="muted" style="padding:10px">No Bodegas yet. Click <b>New Bodega</b> to create one.</div>`;
+    const filtered = allShops.filter(shopMatchesFilter);
+    if (!filtered.length) return `<div class="muted" style="padding:10px">No Bodegas match the current search/filter.</div>`;
+
+    const groups = new Map();
+    for (const v of filtered){
+      let key, label, order;
+      if (!v.sceneOnly){
+        key = "__any__"; label = "Any Scene / Portable"; order = 2;
+      } else if (currentScene && v.sceneId === currentScene){
+        key = "__current__"; label = `Current Scene — ${currentSceneLabel}`; order = 0;
+      } else {
+        const sName = v.sceneName || game.scenes?.get?.(v.sceneId)?.name || v.sceneId || "Unassigned Scene";
+        key = `scene:${v.sceneId || sName}`; label = `Scene — ${sName}`; order = 1;
+      }
+      if (!groups.has(key)) groups.set(key, { key, label, order, items: [] });
+      groups.get(key).items.push(v);
+    }
+
+    const sortedGroups = [...groups.values()].sort((a,b) => a.order - b.order || a.label.localeCompare(b.label));
+    const autoExpandAll = Boolean(searchQuery.trim()) || sortedGroups.length <= 2;
+    return sortedGroups.map(g => {
+      const openAttr = (autoExpandAll || g.order === 0 || g.order === 2) ? "open" : "";
+      return `<details class="scene-group" ${openAttr}>
+        <summary><span><span class="scene-caret">▸</span>${esc(g.label)}</span><span class="stock-badge">${g.items.length}</span></summary>
+        <div class="scene-group-body">${g.items.map(renderCard).join("")}</div>
+      </details>`;
+    }).join("");
+  }
+
+  function countSummary(){
+    const all = Object.values(db.shops || {});
+    const shown = all.filter(shopMatchesFilter).length;
+    return `${shown} / ${all.length} Shops`;
   }
 
   const content = `
   <div id="${bodyId}">
     <div class="wrap">
-      <div class="title">Bodega™ Manager</div>
+      <div class="ct-banner">
+        <div>
+          <span class="kicker">${db.era2045 ? "NIGHT CITY // 2045 RED" : "NIGHT CITY // 2077 CITINET"}</span>
+          <h2>Bodega Manager</h2>
+        </div>
+        <i class="fas fa-store"></i>
+      </div>
       <div class="manager-toolbar">
         <button class="btn" data-new><i class="fas fa-plus-circle"></i> New Bodega</button>
         <button class="btn" data-opts><i class="fas fa-sliders-h"></i> Options</button>
-        <button class="btn" data-helper><i class="fas fa-code"></i> Create / Update Tile Helper</button>
+        <button class="btn" data-helper><i class="fas fa-code"></i> Tile Helper</button>
         <button class="btn" data-process-dynamic><i class="fas fa-people-carry"></i> Process Due Inventory</button>
       </div>
+      <div class="manager-filter-bar">
+        <div class="manager-search-row">
+          <div class="manager-search-wrap">
+            <i class="fas fa-search"></i>
+            <input type="search" class="manager-search" placeholder="Filter by Bodega name, ID, or Scene…">
+          </div>
+          <span class="manager-count" data-manager-count>${countSummary()}</span>
+        </div>
+        <div class="filter-chips" data-filter-chips>
+          <button type="button" class="filter-chip active" data-filter="all">All</button>
+          <button type="button" class="filter-chip" data-filter="current">Current Scene</button>
+          <button type="button" class="filter-chip" data-filter="any">Any Scene</button>
+          <button type="button" class="filter-chip" data-filter="dynamic">Dynamic</button>
+          <button type="button" class="filter-chip" data-filter="static">Static</button>
+          <button type="button" class="filter-chip" data-filter="unbound">Unbound</button>
+        </div>
+      </div>
       <div class="list" data-list>${renderList()}</div>
-      <div class="muted" style="margin-top:6px">
-        Bound Tile helper: use <b>Bodega™ — Open Bound Tile</b> in Monk's Active Tile Triggers. Direct per-shop scripts are shown on every entry above.
+      <div class="muted" style="margin-top:2px">
+        Bound Tile helper: use <b>Bodega — Open Bound Tile</b> in Monk's Active Tile Triggers, or click <i class="fas fa-copy"></i> on any Bodega to copy its direct script.
       </div>
     </div>
   </div>`;
 
   openBodegaDialog({
-    title: "Bodega™ Manager",
+    title: "Bodega Manager",
     content,
     bodyId,
     accent,
     style,
-    minW: 760,
-    capW: 980,
+    minW: 780,
+    capW: 1020,
     onRender: (root, app) => {
       const $list = root.querySelector("[data-list]");
+      const $count = root.querySelector("[data-manager-count]");
+      const $search = root.querySelector(".manager-search");
+      const $chips = root.querySelector("[data-filter-chips]");
 
-      const refresh = ()=>{ $list.innerHTML = renderList(); autosizeDialog(app, bodyId); };
+      const refresh = ()=>{
+        $list.innerHTML = renderList();
+        if ($count) $count.textContent = countSummary();
+        autosizeDialog(app, bodyId);
+      };
+
+      $search?.addEventListener("input", ()=>{
+        searchQuery = $search.value || "";
+        refresh();
+      });
+      $chips?.addEventListener("click", (ev)=>{
+        const chip = ev.target.closest("[data-filter]");
+        if (!chip) return;
+        activeFilter = chip.getAttribute("data-filter") || "all";
+        $chips.querySelectorAll(".filter-chip").forEach(c => c.classList.toggle("active", c === chip));
+        refresh();
+      });
 
       root.querySelector("[data-new]").addEventListener("click", ()=> editShop());
       root.querySelector("[data-opts]").addEventListener("click", ()=> openOptions());
@@ -3438,10 +3736,12 @@ async function openAdmin() {
       });
 
       $list.addEventListener("click", async (ev)=>{
+        const idCopy = ev.target.closest("[data-copy-script]")?.getAttribute("data-copy-script");
         const idBind = ev.target.closest("[data-bind]")?.getAttribute("data-bind");
         const idUnbind = ev.target.closest("[data-unbind]")?.getAttribute("data-unbind");
         const idEdit = ev.target.closest("[data-edit]")?.getAttribute("data-edit");
         const idDel  = ev.target.closest("[data-del]")?.getAttribute("data-del");
+        if (idCopy) return copyTextToClipboard(`game.bodega.openShop("${idCopy}")`, "Bodega script");
         if (idBind) { await bindShopToTiles(idBind); Object.assign(db, await loadAll()); refresh(); return; }
         if (idUnbind) { await unbindSelectedTiles(idUnbind); Object.assign(db, await loadAll()); refresh(); return; }
         if (idEdit) return editShop(db.shops[idEdit]);
@@ -3533,16 +3833,17 @@ async function openAdmin() {
             </div>
 
             <!-- Tile Binding -->
-            <fieldset style="border:1px solid var(--accent);border-radius:6px;padding:8px;">
-              <legend style="padding:0 6px">Monk's Active Tile Binding</legend>
+            <fieldset>
+              <legend>Monk's Active Tile Binding</legend>
               <div class="row" style="margin-bottom:6px">
                 <button type="button" class="btn" data-bind-tile><i class="fas fa-link"></i> Bind Selected Tile(s)</button>
                 <button type="button" class="btn" data-unbind-tile><i class="fas fa-unlink"></i> Unbind Selected Tile(s)</button>
-                <button type="button" class="btn" data-helper-tile><i class="fas fa-code"></i> Create / Update Helper</button>
+                <button type="button" class="btn danger" data-prune-missing-tiles disabled><i class="fas fa-broom"></i> Prune Missing</button>
+                <button type="button" class="btn" data-helper-tile><i class="fas fa-code"></i> Tile Helper</button>
               </div>
               <div class="muted" data-tile-status>Bound Tiles: ${(data.tileUuids||[]).length}</div>
+              <div class="bound-tile-list" data-bound-tile-list><div class="muted">Checking bound Tiles…</div></div>
               <div class="tile-script">Tile script: <code>game.bodega.openShop("${esc(data.id)}")</code></div>
-              <div class="muted" style="margin-top:5px">For a bound Tile, the helper macro needs no Bodega ID argument; the Tile flag resolves it automatically.</div>
             </fieldset>
 
             <!-- Faces -->
@@ -3561,12 +3862,11 @@ async function openAdmin() {
               <div style="margin-top:8px"><b>Actor-wide Vendor</b> <span class="muted">— every Token using this Actor opens this Bodega.</span></div>
               <div class="vendor-binding-list" data-vendor-actors>${renderVendorActors()}</div>
               <div class="drop" data-drop-vendor-actor>Drop NPC Actor or Token here for Actor-wide binding</div>
-              <div style="margin-top:10px"><b>Specific Token Override</b> <span class="muted">— only this exact Token on this Scene opens this Bodega.</span></div>
+              <div style="margin-top:10px"><b>Specific Token Override</b> <span class="muted">— only this exact placed Token on this Scene opens this Bodega.</span></div>
               <div class="vendor-binding-list" data-vendor-tokens>${renderVendorTokens()}</div>
-              <div class="drop" data-drop-vendor-token>Drop a specific NPC Token here</div>
               <div class="row" style="margin-top:6px;align-items:center">
                 <button type="button" class="btn" data-bind-selected-vendor-token><i class="fas fa-crosshairs"></i> Bind Selected Token</button>
-                <span class="muted">If Foundry reports a Canvas Token drag as its Actor, select exactly one placed NPC Token and use this button.</span>
+                <span class="muted">Select one placed NPC Token on the active Scene and click to bind it directly.</span>
               </div>
             </fieldset>
 
@@ -3674,9 +3974,11 @@ async function openAdmin() {
             </fieldset>
 
             <!-- Items -->
-            <div class="row" style="margin-top:8px">
-              <input type="text" class="v-quick" list="bodega-suggest" placeholder="Search items (world + all packs)…">
-              <datalist id="bodega-suggest"></datalist>
+            <div class="row" style="margin-top:8px;align-items:flex-start">
+              <div class="quick-search-wrap">
+                <input type="text" class="v-quick" autocomplete="off" placeholder="Search items (world + all packs)…">
+                <div class="quick-search-results" data-quick-results hidden></div>
+              </div>
               <button class="btn" data-qadd>Add</button>
             </div>
             <div class="drop" data-drop>Drag items here to add</div>
@@ -3753,10 +4055,11 @@ async function openAdmin() {
             const $vendorActors = rootEd.querySelector("[data-vendor-actors]");
             const $vendorTokens = rootEd.querySelector("[data-vendor-tokens]");
             const $dropVendorActor = rootEd.querySelector("[data-drop-vendor-actor]");
-            const $dropVendorToken = rootEd.querySelector("[data-drop-vendor-token]");
             const $bindSelectedVendorToken = rootEd.querySelector("[data-bind-selected-vendor-token]");
-            const $datalist = rootEd.querySelector("#bodega-suggest");
             const $quick    = rootEd.querySelector(".v-quick");
+            const $quickResults = rootEd.querySelector("[data-quick-results]");
+            const $boundTileList = rootEd.querySelector("[data-bound-tile-list]");
+            const $pruneMissingTiles = rootEd.querySelector("[data-prune-missing-tiles]");
             const $packIn   = rootEd.querySelector(".v-pack");
             const $tableIn  = rootEd.querySelector(".v-table");
             const $dropLedger = rootEd.querySelector("[data-drop-ledger]");
@@ -3774,26 +4077,30 @@ async function openAdmin() {
             rootEd.addEventListener("keydown",(e)=>{ if (e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); }}, true);
 
             async function buildSuggestions(){
-              const seen = new Set(); const options = []; const seenUuid = new Set();
+              dynSearchIndex.length = 0;
+              const seenUuid = new Set();
               for (const it of game.items){
-                const n=it.name?.trim(); if(!n) continue;
-                const k=n.toLowerCase(); if(!seen.has(k)){ seen.add(k); options.push(n); }
-                if (it.uuid && !seenUuid.has(it.uuid)){ seenUuid.add(it.uuid); dynSearchIndex.push({uuid:it.uuid,name:n,img:it.img||"icons/svg/item-bag.svg",source:"World"}); }
+                const n=it.name?.trim(); if(!n || !it.uuid || seenUuid.has(it.uuid)) continue;
+                seenUuid.add(it.uuid);
+                const price = Math.max(0, Number(it.system?.price?.market ?? it.system?.price ?? 0)|0);
+                dynSearchIndex.push({uuid:it.uuid, name:n, img:it.img||"icons/svg/item-bag.svg", price, source:"World"});
               }
               for (const p of game.packs.filter(p=>p.documentName==="Item")){
                 try{
-                  const idx=await p.getIndex({fields:["name","img"]});
+                  const idx=await p.getIndex({fields:["name","img","system.price"]});
                   for (const e of idx){
                     const n=e.name?.trim(); if(!n) continue;
-                    const k=n.toLowerCase(); if(!seen.has(k)){ seen.add(k); options.push(n); }
                     const uuid=`Compendium.${p.collection}.Item.${e._id}`;
-                    if (!seenUuid.has(uuid)){ seenUuid.add(uuid); dynSearchIndex.push({uuid,name:n,img:e.img||"icons/svg/item-bag.svg",source:p.title||p.collection}); }
+                    if (seenUuid.has(uuid)) continue;
+                    seenUuid.add(uuid);
+                    const price = Math.max(0, Number(e.system?.price?.market ?? e.system?.price ?? 0)|0);
+                    dynSearchIndex.push({uuid, name:n, img:e.img||"icons/svg/item-bag.svg", price, source:p.title||p.collection});
                   }
                 }catch{}
               }
-              $datalist.innerHTML = options.sort((a,b)=>a.localeCompare(b)).map(n=>`<option value="${esc(n)}"></option>`).join("");
               dynSearchIndex.sort((a,b)=>a.name.localeCompare(b.name));
               if ($dynSearch?.value.trim()) renderDynamicSearchResults();
+              if ($quick?.value.trim()) renderQuickSearchResults();
             }
             buildSuggestions();
             bindSourceDropTarget($packIn, "pack");
@@ -3802,23 +4109,65 @@ async function openAdmin() {
             bindSourceDropTarget(rootEd.querySelector(".dyn-table"), "table", () => persistDynamicForm({initialize:true}));
 
             function hideDynamicSearchResults(){ if ($dynSearchResults){ $dynSearchResults.hidden = true; $dynSearchResults.innerHTML = ""; } }
-            function renderDynamicSearchResults(){
-              if (!$dynSearchResults || !$dynSearch) return;
-              const query = $dynSearch.value.trim().toLowerCase();
-              if (!query){ hideDynamicSearchResults(); return; }
-              const hits = dynSearchIndex
-                .filter(entry => entry.name.toLowerCase().includes(query))
+            function hideQuickSearchResults(){ if ($quickResults){ $quickResults.hidden = true; $quickResults.innerHTML = ""; } }
+            function renderSearchHits(container, query, attrName){
+              const q = String(query || "").trim().toLowerCase();
+              if (!q){ container.hidden = true; container.innerHTML = ""; return; }
+              const allHits = dynSearchIndex
+                .filter(entry => entry.name.toLowerCase().includes(q) || entry.source.toLowerCase().includes(q))
                 .sort((a,b)=>{
-                  const aa=a.name.toLowerCase().startsWith(query)?0:1, bb=b.name.toLowerCase().startsWith(query)?0:1;
+                  const aa=a.name.toLowerCase().startsWith(q)?0:1, bb=b.name.toLowerCase().startsWith(q)?0:1;
                   return aa-bb || a.name.localeCompare(b.name);
-                })
-                .slice(0,80);
-              if (!hits.length){ $dynSearchResults.innerHTML = '<div class="muted" style="padding:6px">No matching Items.</div>'; $dynSearchResults.hidden = false; return; }
-              $dynSearchResults.innerHTML = hits.map(entry => `<button type="button" class="dyn-search-hit" data-dyn-search-uuid="${esc(entry.uuid)}"><img src="${esc(entry.img)}"><span>${esc(entry.name)}</span><span class="src">${esc(entry.source)}</span></button>`).join("");
-              $dynSearchResults.hidden = false;
+                });
+              const hits = allHits.slice(0, 80);
+              if (!hits.length){
+                container.innerHTML = '<div class="muted" style="padding:6px">No matching Items.</div>';
+                container.hidden = false;
+                return;
+              }
+              const countBar = `<div class="search-count-bar">Showing ${hits.length} of ${allHits.length} match${allHits.length===1?"":"es"}</div>`;
+              container.innerHTML = countBar + hits.map(entry =>
+                `<button type="button" class="quick-search-hit" ${attrName}="${esc(entry.uuid)}"><img src="${esc(entry.img)}"><span class="hit-name">${esc(entry.name)}</span><span class="hit-price">${entry.price|0} eb</span><span class="src">${esc(entry.source)}</span></button>`
+              ).join("");
+              container.hidden = false;
             }
+            function renderDynamicSearchResults(){ if ($dynSearchResults && $dynSearch) renderSearchHits($dynSearchResults, $dynSearch.value, "data-dyn-search-uuid"); }
+            function renderQuickSearchResults(){ if ($quickResults && $quick) renderSearchHits($quickResults, $quick.value, "data-quick-search-uuid"); }
             $dynSearch?.addEventListener("input", renderDynamicSearchResults);
             $dynSearch?.addEventListener("focus", renderDynamicSearchResults);
+            $quick?.addEventListener("input", renderQuickSearchResults);
+            $quick?.addEventListener("focus", renderQuickSearchResults);
+            rootEd.addEventListener("keydown", (e) => {
+              if (e.key === "Escape") { hideQuickSearchResults(); hideDynamicSearchResults(); }
+            });
+            rootEd.addEventListener("click", (e) => {
+              if (!e.target.closest(".quick-search-wrap")) hideQuickSearchResults();
+              if (!e.target.closest(".dyn-search-wrap")) hideDynamicSearchResults();
+            });
+
+            async function refreshBoundTileRoster(){
+              const status = rootEd.querySelector("[data-tile-status]");
+              const rows = await inspectShopBoundTiles(data);
+              const missingCount = rows.filter(r => !r.exists).length;
+              if (status) status.textContent = `Bound Tiles: ${rows.length}${missingCount ? ` (${missingCount} missing)` : ""}`;
+              if ($pruneMissingTiles) $pruneMissingTiles.disabled = missingCount === 0;
+              if (!$boundTileList) return;
+              if (!rows.length){
+                $boundTileList.innerHTML = `<div class="muted">No Tiles bound to this Bodega.</div>`;
+                return;
+              }
+              $boundTileList.innerHTML = rows.map(r => `
+                <div class="bound-tile-row ${r.exists ? "" : "is-missing"}">
+                  <div class="bound-tile-copy">
+                    <b>${esc(r.tileName)}</b>${r.exists ? "" : '<span class="stock-badge missing">MISSING</span>'}
+                    <span class="muted">· ${esc(r.sceneName)}</span>
+                    <code>${esc(r.uuid)}</code>
+                  </div>
+                  <button type="button" class="btn danger" data-unlink-tile-uuid="${esc(r.uuid)}" title="Remove this Tile binding"><i class="fas fa-unlink"></i></button>
+                </div>
+              `).join("");
+            }
+            refreshBoundTileRoster();
 
             // Ledger drag/drop and clear
             async function onDropLedger(e){
@@ -3908,24 +4257,14 @@ async function openAdmin() {
               ui.notifications.info(`${record.name} now opens ${data.name} from this specific Token.`);
               return record;
             }
-            async function onDropVendorToken(e){
-              e.preventDefault(); e.currentTarget.classList.remove("drag");
-              const d = bodegaDragEventData(e);
-              const tok = await resolveSpecificVendorTokenDrop(d);
-              if (!tok) return ui.notifications.warn("Could not resolve an exact placed Token from that drop. Select exactly one NPC Token on the canvas and click Bind Selected Token.");
-              return bindSpecificVendorToken(tok);
-            }
             async function bindSelectedVendorToken(){
               const selected = Array.from(canvas?.tokens?.controlled || []);
               if (selected.length !== 1) return ui.notifications.warn("Select exactly one placed NPC Token on the current Scene, then click Bind Selected Token.");
               return bindSpecificVendorToken(selected[0]);
             }
-            for (const drop of [$dropVendorActor,$dropVendorToken]){
-              drop?.addEventListener("dragover", dragOver2);
-              drop?.addEventListener("dragleave", dragLeave2);
-            }
+            $dropVendorActor?.addEventListener("dragover", dragOver2);
+            $dropVendorActor?.addEventListener("dragleave", dragLeave2);
             $dropVendorActor?.addEventListener("drop", onDropVendorActor);
-            $dropVendorToken?.addEventListener("drop", onDropVendorToken);
             $bindSelectedVendorToken?.addEventListener("click", bindSelectedVendorToken);
             $vendorActors?.addEventListener("click", async ev => {
               const row=ev.target.closest("[data-vendor-actor-i]");
@@ -4083,6 +4422,33 @@ async function openAdmin() {
             }
 
             rootEd.addEventListener("click", async (ev)=>{
+              const quickUuid = ev.target.closest("[data-quick-search-uuid]")?.getAttribute("data-quick-search-uuid");
+              if (quickUuid){
+                const doc = await byUUID(quickUuid);
+                if (!doc) return ui.notifications.warn("Could not resolve that Item.");
+                const price = (doc.system?.price?.market != null) ? Number(doc.system.price.market) : (Number(doc.system?.price) || 0);
+                const item = { uuid: doc.uuid, name: doc.name, img: doc.img, price: Math.max(0, price|0), packageSize:marketPackageSizeFromData(doc), marketPackagePrice:Math.max(0, price|0), qty: 1, infinite: false, fixerOnly:false, fixerMinRank:null, autoFixerLocked:false, dynamicManaged:false, tradeIn:false, stockClass:"static" };
+                data.items.push(syncAutoFixerLock(item, db.defaults, {newItem:true}));
+                if ($items) $items.innerHTML = renderItems();
+                if ($quick) $quick.value = "";
+                hideQuickSearchResults();
+                await commit(); autosizeDialog(app2, editorBodyId); return;
+              }
+              const unlinkUuid = ev.target.closest("[data-unlink-tile-uuid]")?.getAttribute("data-unlink-tile-uuid");
+              if (unlinkUuid){
+                await unbindShopTileUuid(data, unlinkUuid);
+                const fresh = await loadAll(); Object.assign(db, fresh); Object.assign(data, foundry.utils.deepClone(fresh.shops?.[data.id] || data));
+                await refreshBoundTileRoster(); refresh();
+                ui.notifications.info("Removed Tile binding from this Bodega.");
+                return;
+              }
+              if (ev.target.closest("[data-prune-missing-tiles]")){
+                const removed = await pruneMissingShopTiles(data);
+                const fresh = await loadAll(); Object.assign(db, fresh); Object.assign(data, foundry.utils.deepClone(fresh.shops?.[data.id] || data));
+                await refreshBoundTileRoster(); refresh();
+                ui.notifications.info(removed ? `Pruned ${removed} missing Tile binding${removed===1?"":"s"} from ${data.name}.` : "No missing Tile bindings found.");
+                return;
+              }
               const dynSearchUuid = ev.target.closest("[data-dyn-search-uuid]")?.getAttribute("data-dyn-search-uuid");
               if (dynSearchUuid){
                 const doc = await byUUID(dynSearchUuid);
@@ -4144,13 +4510,13 @@ async function openAdmin() {
                 await commit();
                 await bindShopToTiles(data);
                 const fresh = await loadAll(); Object.assign(db, fresh); Object.assign(data, foundry.utils.deepClone(fresh.shops?.[data.id] || data));
-                const status = rootEd.querySelector("[data-tile-status]"); if (status) status.textContent = `Bound Tiles: ${(data.tileUuids||[]).length}`;
+                await refreshBoundTileRoster(); refresh();
                 return;
               }
               if (ev.target.closest("[data-unbind-tile]")) {
                 await unbindSelectedTiles(data);
                 const fresh = await loadAll(); Object.assign(db, fresh); Object.assign(data, foundry.utils.deepClone(fresh.shops?.[data.id] || data));
-                const status = rootEd.querySelector("[data-tile-status]"); if (status) status.textContent = `Bound Tiles: ${(data.tileUuids||[]).length}`;
+                await refreshBoundTileRoster(); refresh();
                 return;
               }
               if (ev.target.closest("[data-helper-tile]")) return createTileHelperMacro();
@@ -4337,14 +4703,14 @@ async function openShop(shopId, options={}){
     ? `<div class="fixer-tag"><b>Preferred Customer:</b> ${Math.max(0, Math.min(100, Number(preferredCustomer.pct|0)))}% off purchases at this Bodega.</div>`
     : "";
 
-// Faces (same as 2.0.3)
+// Faces — clickable read-only portrait popout with full seller name
 const facesHTML = (shop.faces?.length)
-  ? `<div class="faces faces-large" title="Shopkeepers">${
+  ? `<div class="faces faces-large" title="Click portrait to enlarge">${
       shop.faces.map(F=>{
         const src  = typeof F==="string" ? F : (F?.img||"");
         const name = typeof F==="object" ? (F?.name||"") : guessNameForImage(src);
-        const label = name ? `<div class="face-label">${esc(name)}</div>` : "";
-        return `<div class="face-block"><img class="face-lg" src="${esc(src)}">${label}</div>`;
+        const label = name ? `<div class="face-label" title="${esc(name)}">${esc(name)}</div>` : "";
+        return `<button type="button" class="face-block" data-face-src="${esc(src)}" data-face-name="${esc(name || shop.name)}" title="Click to view full portrait"><img class="face-lg" src="${esc(src)}" alt="${esc(name || "Vendor")}">${label}<span class="face-hint">View Portrait</span></button>`;
       }).join("")
     }</div>`
   : "";
@@ -4431,7 +4797,13 @@ const sellBlockHTML = sellables.length ? `
 const content = `
 <div id="${bodyId}">
   <div class="wrap" data-shop="${esc(shop.id)}">
-    <div class="title">${esc(shop.name)}</div>
+    <div class="ct-banner">
+      <div>
+        <span class="kicker">${db.era2045 ? "NIGHT CITY // 2045 RED" : "NIGHT CITY // 2077 CITINET"}</span>
+        <h2>${esc(shop.name)}</h2>
+      </div>
+      <i class="fas fa-store"></i>
+    </div>
     <div class="shop-header">
       ${facesHTML}
       <div class="shop-head-center">
@@ -4451,7 +4823,7 @@ const content = `
 
 
   openBodegaDialog({
-    title: "Bodega™",
+    title: "Bodega",
     content,
     bodyId,
     accent,
@@ -4459,6 +4831,12 @@ const content = `
     width: 820,
     autosize: false,
     onRender: (root) => {
+      root.querySelector(".shop-header")?.addEventListener("click", (ev) => {
+        const faceBtn = ev.target.closest("[data-face-src]");
+        if (!faceBtn) return;
+        ev.preventDefault();
+        openImagePopout(faceBtn.dataset.faceSrc, faceBtn.dataset.faceName || shop.name, accent);
+      });
 
       root.querySelector("[data-list]")?.addEventListener("click", async ev=>{
         const control = ev.target.closest("[data-inspect]");
@@ -4821,6 +5199,8 @@ function exposeAPI() {
     openTile:(tile) => { const id = bodegaIdFromTile(tile); return id ? openShop(id) : ui.notifications.warn("This Tile is not bound to a Bodega."); },
     bindSelectedTiles:bindShopToTiles,
     unbindSelectedTiles,
+    unbindTileUuid:unbindShopTileUuid,
+    pruneMissingTiles:pruneMissingShopTiles,
     createTileHelperMacro,
     launch,
     bind:bindBodegaBridge,
@@ -4902,6 +5282,23 @@ Hooks.on("renderTokenHUD", async (hud, html) => {
   }catch(err){ console.warn("Bodega | Token HUD binding render failed", err); }
 });
 
+Hooks.on("deleteTile", async (tile, _options, userId) => {
+  if (!game.user?.isGM || userId !== game.user.id) return;
+  const tileUuid = String(tile?.uuid || "");
+  if (!tileUuid) return;
+  try {
+    const db = await loadAll();
+    let changed = false;
+    for (const shop of Object.values(db.shops || {})) {
+      const before = (shop.tileUuids || []).length;
+      if (!before) continue;
+      shop.tileUuids = shop.tileUuids.filter(u => String(u) !== tileUuid);
+      if (shop.tileUuids.length !== before) changed = true;
+    }
+    if (changed) await saveAll(db);
+  } catch (err) { console.warn("Bodega | Could not clean deleted Tile binding", err); }
+});
+
 Hooks.on("getSceneControlButtons", (controls) => {
   if (!game.user?.isGM) return;
   if (Array.isArray(controls)) {
@@ -4911,7 +5308,7 @@ Hooks.on("getSceneControlButtons", (controls) => {
     if (tokenControls.tools.some(tool => tool.name === "bodega-manager")) return;
     tokenControls.tools.push({
       name:"bodega-manager",
-      title:"Bodega™ Manager",
+      title:"Bodega Manager",
       icon:"fas fa-store",
       button:true,
       visible:true,
@@ -4925,7 +5322,7 @@ Hooks.on("getSceneControlButtons", (controls) => {
   if (tokenControls.tools["bodega-manager"]) return;
   tokenControls.tools["bodega-manager"] = {
     name:"bodega-manager",
-    title:"Bodega™ Manager",
+    title:"Bodega Manager",
     icon:"fas fa-store",
     button:true,
     visible:true,
