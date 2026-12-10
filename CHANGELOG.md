@@ -1,5 +1,16 @@
 # Bodega Persistent Shops Changelog
 
+## 2.4.3
+- **Choom-Trade-inspired UI refresh (v12 & v13):** Upgraded the 2077 theme to dark slate/grid with yellow headers (`#f8ec32`), cyan accents (`#00e2ff`), and clipped controls, and refined the 2045 RED theme (`#e64539` / `#f5c451` on `#130c0d`) for crisp, high-contrast readability.
+- **Scrollable Item Search Picker:** Replaced the broken native `<datalist>` in Edit Bodega with a custom scrollable picker (`max-height: 240px`) showing item icons, market prices, and World/Compendium source badges, adding by exact UUID.
+- **Large-Server Manager Organization:** Added a live search bar (Name / ID / Scene), one-click filter chips (**All**, **Current Scene**, **Any Scene**, **Dynamic**, **Static**, **Unbound**), collapsible Scene groups, and compact rows with a one-click **Copy Script** button.
+- **Orphaned Tile Cleanup (Per-Tile & Per-Bodega):** Added a `deleteTile` hook to automatically remove deleted Tile UUIDs from shops going forward, plus a **Bound Tiles** roster in Edit Bodega showing `MISSING` badges with per-Tile **Unlink** and shop-scoped **Prune Missing** controls (never wiping valid bindings on other scenes or shops).
+- **Specific Token Override Cleanup:** Removed the unreliable `Drop a specific NPC Token here` drop zone and kept **Bind Selected Token** for placed scene tokens (Actor-wide drag-and-drop remains unchanged).
+- **Clickable Seller Portrait:** Clicking a shopkeeper's portrait in the player Bodega window opens a read-only enlarged `ImagePopout` with their full name (compatible with Foundry v12 and v13).
+- Removed `™` symbols across UI labels, logs, and generated macros (upgrading existing `Bodega™ — Open Bound Tile` macros in place), matched banner `h2` typography to the sans-serif kicker, and refined the 2045 RED palette to neutral `#0f1519` / `#1b1f21` dark slate with `#E64539` crimson highlights and `#888888` steel-grey badges.
+- Fixed Foundry v12 regression where v12's early `DialogV2` stretched buttons full-width and dropped `onSave` callbacks (preventing Options/theme and editor saves on v12) by using native V1 `Dialog` on Foundry v12 and `DialogV2` on Foundry v13+, plus explicit `width: auto !important` on toolbar buttons and filter chips.
+- Replaced Foundry's version-divergent `ImagePopout` call for clickable seller portraits with a cleanly bounded, era-themed read-only portrait dialog (`520px`, `max-height: 62vh`) that works identically on Foundry v12 and v13 with zero deprecation warnings.
+
 ## 2.4.2
 - Added Foundry VTT v13 (verified 13.351) and Cyberpunk RED Core 0.93.0 compatibility while preserving Foundry v12 support.
 - Replaced removed/deprecated global `randomID()` and `duplicate()` calls with `foundry.utils.randomID()` and `foundry.utils.deepClone()`.
